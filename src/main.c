@@ -9,10 +9,11 @@
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/statvfs.h>
-#include <time.h>
+#include <pthread.h>
 #include <unistd.h>
 #include "emu/log.h"
 #include "emu/console.h"
@@ -113,49 +114,59 @@ bool st_host_disk_free(const char *path, uint64_t *total, uint64_t *free_bytes)
 
 /* ---- Free space, for the web page ----
  *
- * A floppy's FAT is counted where its image is safe to read: at insert (the
- * emulation is paused then) and on the emulation task a second after the
- * drive's last write (each one goes straight through to the file). C: is
- * the data folder's, asked in every_second().
+ * Count an image at insert while emulation is paused, and between frames
+ * once its write count has settled. The data folder is queried separately.
  */
+enum { FLOPPIES = 2, DRIVES = FLOPPIES + ST_ACSI_DEVICES, SPACE_SD = DRIVES };
+
 typedef struct {
-    volatile bool known;
-    volatile uint64_t free, size;
+    uint64_t free, size;
     uint32_t writes;                /* the drive's write count when counted */
     bool waiting;                   /* written since: once the writes stop */
 } space_t;
 
-static space_t s_space[3];          /* A:, B:, C: */
+static space_t s_space[DRIVES + 1];     /* A:, B:, ACSI 0, ACSI 1, the data folder */
+static pthread_mutex_t s_space_lock = PTHREAD_MUTEX_INITIALIZER;
 
-static void space_set(int d, bool known, uint64_t free_bytes, uint64_t size)
+static void space_set(int d, uint64_t free_bytes, uint64_t size)
 {
-    s_space[d].known = false;
+    pthread_mutex_lock(&s_space_lock);
     s_space[d].free = free_bytes;
     s_space[d].size = size;
-    s_space[d].known = known;
+    pthread_mutex_unlock(&s_space_lock);
 }
 
 /* The figures for the web page: the size, 0 if not known */
 static uint64_t space_get(int d, uint64_t *free_bytes)
 {
+    pthread_mutex_lock(&s_space_lock);
     *free_bytes = s_space[d].free;
     uint64_t size = s_space[d].size;
-    return s_space[d].known ? size : 0;
+    pthread_mutex_unlock(&s_space_lock);
+    return size;
 }
 
-static void floppy_count(int d)
+static void image_space_count(int d)
 {
-    st_floppy_status_t fs;
-    st_floppy_status(&fs);
-    s_space[d].writes = fs.writes[d];
     s_space[d].waiting = false;
     uint64_t f = 0, size = 0;
-    bool known = st_floppy_space(d, &f, &size);
-    space_set(d, known, f, size);
+    bool known = d < FLOPPIES ? st_floppy_space(d, &f, &size) :
+                                st_acsi_space(d - FLOPPIES, &f, &size);
+    space_set(d, known ? f : 0, known ? size : 0);
 }
 
-/* On the emulation task, between frames */
-static void floppy_space_check(void)
+static void disk_write_counts(uint32_t writes[DRIVES])
+{
+    st_floppy_status_t fs;
+    st_acsi_status_t as;
+    st_floppy_status(&fs);
+    st_acsi_status(&as);
+    memcpy(writes, fs.writes, sizeof(fs.writes));
+    memcpy(writes + FLOPPIES, as.writes, sizeof(as.writes));
+}
+
+/* On the emulation thread, between frames */
+static void disk_space_check(void)
 {
     static int64_t last;
     int64_t now = now_us();
@@ -163,29 +174,16 @@ static void floppy_space_check(void)
         return;
     }
     last = now;
-    st_floppy_status_t fs;
-    st_floppy_status(&fs);
-    for (int d = 0; d < 2; d++) {
-        if (fs.writes[d] != s_space[d].writes) {
-            s_space[d].writes = fs.writes[d];
+    uint32_t writes[DRIVES];
+    disk_write_counts(writes);
+    for (int d = 0; d < DRIVES; d++) {
+        if (writes[d] != s_space[d].writes) {
+            s_space[d].writes = writes[d];
             s_space[d].waiting = true;      /* (the next second, if it stays so) */
         } else if (s_space[d].waiting) {
-            floppy_count(d);
+            image_space_count(d);
         }
     }
-}
-
-static bool floppy_insert(int drive, const char *path)
-{
-    bool ok = st_floppy_insert(drive, path);
-    floppy_count(drive);
-    return ok;
-}
-
-static void floppy_eject(int drive)
-{
-    st_floppy_eject(drive);
-    space_set(drive, false, 0, 0);
 }
 
 /* GEM (re)started in a resolution: remembered for the next boot. Called
@@ -207,7 +205,7 @@ static void every_second(void)
     }
     uint64_t total, free_bytes;
     if (s_cfg.hd_path != NULL && space_at(s_cfg.hd_path, &total, &free_bytes)) {
-        space_set(2, true, free_bytes, total);
+        space_set(SPACE_SD, free_bytes, total);
     }
 }
 
@@ -222,7 +220,7 @@ static void every_second(void)
  */
 static void run_frame(void)
 {
-    floppy_space_check();
+    disk_space_check();
     st_set_cpu_speed(settings.cpu == SETTINGS_CPU_16MHZ ? 2 * ST_CPU_SPEED_8MHZ : ST_CPU_SPEED_8MHZ);
     st_run_frame();
 }
@@ -441,12 +439,18 @@ static const emu_choice_t choices[] = {
 
 /* ---- Disks: floppies in A: and B:, hard disk images on ACSI 0 and 1 ---- */
 
-#define FLOPPIES        2
-#define DRIVES          (FLOPPIES + ST_ACSI_DEVICES)
-
 static const char *const extensions[] = { ".st", ".msa", ".img", ".hd", NULL };
 static const char *const drive_names[DRIVES] = { "A:", "B:", "ACSI 0", "ACSI 1" };
-static const disks_size_t sizes[] = { { 737280, "720 KB" } };
+#define FLOPPY_BYTES 737280u
+#define MIB (1024u * 1024u)
+#define AHDI_TEMPLATE "AHDI.IMG"
+
+static const disks_size_t sizes[] = {
+    { FLOPPY_BYTES, "720 KiB floppy" },
+    { 32 * MIB, "32 MiB ACSI hard disk" },
+    { 128 * MIB, "128 MiB ACSI hard disk" },
+    { 256 * MIB, "256 MiB ACSI hard disk" },
+};
 
 static bool hard_disk_name(const char *name)
 {
@@ -459,20 +463,56 @@ static bool disk_accepts(int drive, const char *name)
     return (drive >= FLOPPIES) == hard_disk_name(name);
 }
 
-/* Blank disks are floppies (an empty hard disk needs partitioning and a
- * driver first)
+/* Where new ACSI disks get Atari's AHDI driver from: ahdi.img in st/roms
+ * (where the boards flash roms/ahdi.img from: esp32ste's roms/README.md
+ * prepares it), else a bootable AHDI.IMG among the disk images (the boards'
+ * fallback on the SD card). Its path in `path`; false if there's neither.
  */
+static bool ahdi_template(char *path, size_t len)
+{
+    snprintf(path, len, "%s/ahdi.img", emu_rom_dir());
+    if (st_ahdi_template(path)) {
+        return true;
+    }
+    disks_path(path, len, AHDI_TEMPLATE);
+    return st_ahdi_template(path);
+}
+
+static const char *disk_create_unavailable(uint32_t bytes)
+{
+    if (bytes == FLOPPY_BYTES) {
+        return NULL;
+    }
+    char source[1400];
+    return ahdi_template(source, sizeof(source)) ? NULL :
+           "To create ACSI hard disks, copy a prepared ahdi.img into st/roms or upload a bootable AHDI.IMG, "
+           "then reload this page.";
+}
+
 static bool disk_takes_blank(int drive)
 {
-    return drive < FLOPPIES;
+    return drive < FLOPPIES || disk_create_unavailable(32 * MIB) == NULL;
+}
+
+static uint32_t disk_default_size(int drive)
+{
+    return drive < FLOPPIES ? FLOPPY_BYTES : 32 * MIB;
+}
+
+static const char *disk_extension(uint32_t bytes)
+{
+    return bytes == FLOPPY_BYTES ? ".ST" : ".IMG";
 }
 
 static bool disk_insert(int drive, const char *path)
 {
-    if (drive >= FLOPPIES) {
-        return st_acsi_insert(drive - FLOPPIES, path);
-    }
-    return floppy_insert(drive, path);
+    bool ok = drive < FLOPPIES ? st_floppy_insert(drive, path) :
+                                st_acsi_insert(drive - FLOPPIES, path);
+    uint32_t writes[DRIVES];
+    disk_write_counts(writes);
+    s_space[drive].writes = writes[drive];
+    image_space_count(drive);
+    return ok;
 }
 
 static void disk_eject(int drive)
@@ -480,8 +520,10 @@ static void disk_eject(int drive)
     if (drive >= FLOPPIES) {
         st_acsi_eject(drive - FLOPPIES);
     } else {
-        floppy_eject(drive);
+        st_floppy_eject(drive);
     }
+    s_space[drive].waiting = false;
+    space_set(drive, 0, 0);
 }
 
 static const char *disk_path(int drive)
@@ -494,15 +536,19 @@ static bool disk_write_protected(int drive)
     return drive >= FLOPPIES ? st_acsi_write_protected(drive - FLOPPIES) : st_floppy_write_protected(drive);
 }
 
-static bool floppy_create(const char *path, uint32_t bytes)
+static bool disk_create(const char *path, uint32_t bytes)
 {
-    return st_floppy_create(path);
+    if (bytes == FLOPPY_BYTES) {
+        return st_floppy_create(path);
+    }
+    char source[1400];
+    return ahdi_template(source, sizeof(source)) && st_ahdi_create(path, source, bytes);
 }
 
 /* An .MSA image's unpacked copy goes with it */
 static void floppy_removed(const char *path)
 {
-    char copy[200];
+    char copy[1400];
     st_floppy_unpacked_path(path, copy, sizeof(copy));
     remove(copy);
 }
@@ -519,46 +565,249 @@ static const disks_config_t disks = {
     .new_prefix = "EMPTY",
     .new_extension = ".ST",
     .sizes = sizes,
-    .size_count = 1,
+    .size_count = sizeof(sizes) / sizeof(sizes[0]),
     .max_upload = 256 * 1024 * 1024,
     .insert = disk_insert,
     .eject = disk_eject,
     .path = disk_path,
     .write_protected = disk_write_protected,
-    .create = floppy_create,
+    .create = disk_create,
     .removed = floppy_removed,
     .accepts = disk_accepts,
     .takes_blank = disk_takes_blank,
+    .default_size = disk_default_size,
+    .extension_for = disk_extension,
+    .create_unavailable = disk_create_unavailable,
 };
 
-/* ---- Status ---- */
+/* ---- Status ----
+ *
+ * The machine card on the web page: the chips' state now, from the core's
+ * status getters (plain values, read on the web server's task). The whole
+ * /api/status reply has 4 KB (esp32emu's STATUS_SIZE): the rows are short.
+ */
+
+static uint32_t peek32(uint32_t address)
+{
+    return ((uint32_t)st_peek16(address) << 16) | st_peek16(address + 2);
+}
+
+/* An MFP timer: its rate, or what it counts */
+static void timer_text(char *buf, size_t len, const st_mfp_status_t *m, int t)
+{
+    static const uint16_t prescale[8] = { 1, 4, 10, 16, 50, 64, 100, 200 };
+    unsigned mode = m->timer_mode[t], data = m->timer_data[t] ? m->timer_data[t] : 256;
+    char name = "ABCD"[t];
+    if (mode == 0) {
+        snprintf(buf, len, "Timer %c (stopped)", name);
+    } else if (mode == 8 && t == 1) {
+        snprintf(buf, len, data == 1 ? "Timer B each line" : "Timer B every %u lines", data);
+    } else if (mode == 8) {
+        snprintf(buf, len, "Timer %c every %u sound frames", name, data);
+    } else {
+        snprintf(buf, len, "Timer %c %lu Hz", name, (2457600ul / prescale[mode & 7] + data / 2) / data);
+    }
+}
+
+static void status_rows(emu_json_t *j)
+{
+    static char text[1024];             /* (the web server's task: not on its stack) */
+    size_t n;
+    st_status_t s;
+    st_get_status(&s);
+
+    uint16_t ram_kb = s_cfg.ram_size / 1024;
+    char ram[16];
+    snprintf(ram, sizeof(ram), ram_kb >= 1024 ? "%u MB" : "%u KB", ram_kb >= 1024 ? ram_kb / 1024 : ram_kb);
+    float mhz = ST_MHZ(st_cpu_speed());
+    snprintf(text, sizeof(text), "Atari STE: a 68000 at %.0f MHz%s, %s RAM, blitter, YM2149, DMA sound", mhz,
+             mhz > 8.5f ? " (8 MHz bus)" : "", ram);
+    emu_json_row(j, "System", text);
+
+    /* TOS's header: os_date $MMDDYYYY at $18, os_conf (country << 1 | PAL) at $1C */
+    static const char *const countries[] = {
+        "US", "German", "French", "UK", "Spanish", "Italian", "Swedish", "Swiss French", "Swiss German",
+        "Turkish", "Finnish", "Norwegian", "Danish", "Saudi", "Dutch", "Czech", "Hungarian",
+    };
+    unsigned country = st_peek16(s.rom_base + 0x1C) >> 1;
+    snprintf(text, sizeof(text), "TOS %x.%02x (%s%s%x), %lu KB at $%06lX", s_tos_version >> 8, s_tos_version & 0xFF,
+             country < sizeof(countries) / sizeof(countries[0]) ? countries[country] : "",
+             country < sizeof(countries) / sizeof(countries[0]) ? ", " : "", st_peek16(s.rom_base + 0x1A),
+             (unsigned long)(s.rom_size / 1024), (unsigned long)s.rom_base);
+    emu_json_row(j, "ROM", text);
+
+    /* The MMU's banks (%00 128 KB, %01 512 KB, %10 2 MB), TOS's program area */
+    static const char *const banks[4] = { "128 KB", "512 KB", "2 MB", "?" };
+    static const uint32_t bank_kb[4] = { 128, 512, 2048, 0 };
+    unsigned bank0 = (s.mmu_config >> 2) & 3, bank1 = s.mmu_config & 3;
+    if (ram_kb <= bank_kb[bank0]) {
+        n = snprintf(text, sizeof(text), "MMU $%02X: one %s bank", s.mmu_config, banks[bank0]);
+    } else if (bank0 == bank1) {
+        n = snprintf(text, sizeof(text), "MMU $%02X: two %s banks", s.mmu_config, banks[bank0]);
+    } else {
+        n = snprintf(text, sizeof(text), "MMU $%02X: %s and %s banks", s.mmu_config, banks[bank0], banks[bank1]);
+    }
+    uint32_t membot = peek32(0x432), memtop = peek32(0x436);
+    if (memtop != 0 && n < sizeof(text)) {
+        snprintf(text + n, sizeof(text) - n, "; programs $%06lX-$%06lX", (unsigned long)membot, (unsigned long)memtop);
+    }
+    emu_json_row(j, "Memory", text);
+    uint32_t ram_free, ram_largest;
+    if (st_ram_free(&ram_free, &ram_largest)) {
+        n = snprintf(text, sizeof(text), "%lu KB of %s", (unsigned long)(ram_free / 1024), ram);
+        if (ram_largest < ram_free) {
+            snprintf(text + n, sizeof(text) - n, " <span class=\"dim\">(largest block %lu KB)</span>",
+                     (unsigned long)(ram_largest / 1024));
+        }
+        emu_json_row_bar(j, "Free RAM", text, 100 - (int)((uint64_t)ram_free * 100 / s_cfg.ram_size));
+    }
+
+    static const char *const modes[3] = {
+        "Low resolution: 320 × 200, 16 colours", "Medium resolution: 640 × 200, 4 colours",
+        "High resolution: 640 × 400, black and white",
+    };
+    st_video_status_t v;
+    st_get_video_status(&v);
+    unsigned mode = v.mode < 3 ? v.mode : 0;
+    n = snprintf(text, sizeof(text), "%s, %u Hz, at $%06lX", modes[mode], v.hz, (unsigned long)v.base);
+    if (v.hscroll && n < sizeof(text)) {
+        n += snprintf(text + n, sizeof(text) - n, "; scrolled %u pixels", v.hscroll);
+    }
+    if (v.line_offset && n < sizeof(text)) {
+        snprintf(text + n, sizeof(text) - n, "%s%u words skipped a line", v.hscroll ? ", " : "; ", v.line_offset);
+    }
+    emu_json_row(j, "Screen", text);
+
+    /* The colours in use as swatches: 4 bits a gun, its lowest bit on top */
+    uint16_t colours[16];
+    int count = mode == 0 ? 16 : 4;
+    if (mode == 2) {
+        bool white_paper = v.palette[0] & 1;       /* (high resolution: palette 0 bit 0) */
+        colours[0] = white_paper ? 0x0FFF : 0;
+        colours[1] = white_paper ? 0 : 0x0FFF;
+        count = 2;
+        n = snprintf(text, sizeof(text), "%s: ", white_paper ? "Black on white" : "White on black (inverted)");
+    } else {
+        memcpy(colours, v.palette, sizeof(colours));
+        n = snprintf(text, sizeof(text), "%d of 4096 colours: ", count);
+    }
+    for (int i = 0; i < count && n < sizeof(text); i++) {
+        unsigned c = colours[i];
+        unsigned r = (c >> 8) & 15, g = (c >> 4) & 15, b = c & 15;
+        n += snprintf(text + n, sizeof(text) - n, "<b style=\"background:#%x%x%x\">&nbsp;&nbsp;&nbsp;</b> ",
+                      ((r & 7) << 1) | (r >> 3), ((g & 7) << 1) | (g >> 3), ((b & 7) << 1) | (b >> 3));
+    }
+    emu_json_row(j, "Palette", text);
+
+    /* The YM2149's channels sounding (2 MHz / 16 / period), the DMA sound,
+     * the LMC1992's volume
+     */
+    st_sound_status_t a;
+    st_get_sound_status(&a);
+    n = snprintf(text, sizeof(text), "YM2149");
+    int sounding = 0;
+    for (int c = 0; c < 3 && n < sizeof(text); c++) {
+        bool tone = !(a.ym[7] & (1 << c)), noise = !(a.ym[7] & (8 << c));
+        unsigned volume = a.ym[8 + c] & 0x1F;
+        if ((!tone && !noise) || volume == 0) {
+            continue;
+        }
+        unsigned period = a.ym[c * 2] | ((a.ym[c * 2 + 1] & 15) << 8);
+        char what[32], level[16];
+        if (tone) {
+            snprintf(what, sizeof(what), "%u Hz%s", 125000 / (period ? period : 1), noise ? " + noise" : "");
+        } else {
+            snprintf(what, sizeof(what), "noise");
+        }
+        snprintf(level, sizeof(level), volume & 0x10 ? "envelope" : "volume %u", volume);
+        n += snprintf(text + n, sizeof(text) - n, "%s %c %s, %s", sounding++ ? ";" : ":", 'A' + c, what, level);
+    }
+    if (!sounding && n < sizeof(text)) {
+        n += snprintf(text + n, sizeof(text) - n, " silent");
+    }
+    if ((a.dma_control & 1) && n < sizeof(text)) {
+        static const char *const rates[4] = { "6.3", "12.5", "25", "50" };
+        n += snprintf(text + n, sizeof(text) - n, "; DMA %s kHz %s%s", rates[a.dma_mode & 3],
+                      (a.dma_mode & 0x80) ? "mono" : "stereo", (a.dma_control & 2) ? ", looping" : "");
+    } else if (n < sizeof(text)) {
+        n += snprintf(text + n, sizeof(text) - n, "; DMA off");
+    }
+    if ((a.master_db || a.left_db || a.right_db) && n < sizeof(text)) {
+        n += snprintf(text + n, sizeof(text) - n, "; volume %d dB (L %d, R %d)", a.master_db, a.left_db,
+                      a.right_db);
+    }
+    if (a.mix != 1 && n < sizeof(text)) {
+        snprintf(text + n, sizeof(text) - n, a.mix == 2 ? "; YM off" : "; YM at -12 dB");
+    }
+    emu_json_row(j, "Sound", text);
+
+    /* What the 68000 takes (HBL 2, VBL 4, the MFP 6) and the MFP's
+     * enabled channels; the RS-232 ones as one
+     */
+    static const char *const channels[16] = {
+        "printer", NULL, NULL, "blitter", NULL, NULL, "keyboard/MIDI", "disk",
+        NULL, NULL, NULL, NULL, NULL, NULL, NULL, "mono/DMA sound",
+    };
+    static const int8_t channel_timer[16] = { -1, -1, -1, -1, 3, 2, -1, -1, 1, -1, -1, -1, -1, 0, -1, -1 };
+    st_mfp_status_t m;
+    st_get_mfp_status(&m);
+    unsigned ipl = (s.sr >> 8) & 7;
+    n = snprintf(text, sizeof(text), "Mask %u (%s); MFP:", ipl,
+                 ipl < 2 ? "HBL, VBL, MFP on" : ipl < 4 ? "VBL, MFP on" : ipl < 6 ? "MFP on" : "all off");
+    int listed = 0;
+    for (int ch = 0; ch < 16 && n < sizeof(text); ch++) {
+        if (!(m.enabled & (1u << ch))) {
+            continue;
+        }
+        char timer[48];
+        const char *name = channels[ch];
+        if (channel_timer[ch] >= 0) {
+            timer_text(timer, sizeof(timer), &m, channel_timer[ch]);
+            name = timer;
+        }
+        if (name) {
+            n += snprintf(text + n, sizeof(text) - n, "%s %s", listed++ ? "," : "", name);
+        }
+    }
+    if ((m.enabled & 0x5E06) && n < sizeof(text)) {
+        n += snprintf(text + n, sizeof(text) - n, "%s RS-232", listed++ ? "," : "");
+    }
+    if (!listed && n < sizeof(text)) {
+        snprintf(text + n, sizeof(text) - n, " none");
+    }
+    emu_json_row(j, "Interrupts", text);
+
+    emu_json_row(j, "Keyboard", "By position, in TOS's layout; Alt Alternate, F11/Page Down Undo, F12/Page Up Help, "
+                 "Home Clr/Home, Num Lock (, keypad = )");
+
+    /* The keyboard processor: the mouse and joysticks as TOS asked, its clock */
+    static const char *const mouse_modes[4] = { "relative", "absolute", "as cursor keys", "off" };
+    static const char *const joystick_modes[3] = { "as events", "when asked", "off" };
+    st_ikbd_status_t k;
+    st_get_ikbd_status(&k);
+    time_t when = (time_t)k.clock;
+    struct tm tm;
+    localtime_r(&when, &tm);
+    snprintf(text, sizeof(text), "Mouse %s%s; joysticks %s%s; clock %04d-%02d-%02d %02d:%02d:%02d",
+             mouse_modes[k.mouse_mode & 3],
+             (k.buttons & 3) == 3 ? ", both buttons down" : (k.buttons & 2) ? ", left button down" :
+             (k.buttons & 1) ? ", right button down" : "",
+             joystick_modes[k.joystick_mode < 3 ? k.joystick_mode : 2], k.paused ? "; output paused" : "",
+             tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+    emu_json_row(j, "IKBD", text);
+
+    n = snprintf(text, sizeof(text), "A:, B: WD1772 (.ST; .MSA read-only); ACSI 0, 1 (.IMG, .HD)");
+    if (s_cfg.hd_path != NULL) {
+        snprintf(text + n, sizeof(text) - n, "; %c: the data folder (GEMDOS)", st_hd_drive());
+    }
+    emu_json_row(j, "Disks", text);
+}
 
 static void status(emu_json_t *j, int section)
 {
     char text[160];
     if (section == EMU_STATUS_ROWS) {
-        uint16_t ram_kb = s_cfg.ram_size / 1024;
-        char ram[16];
-        snprintf(ram, sizeof(ram), ram_kb >= 1024 ? "%u MB" : "%u KB",
-                 ram_kb >= 1024 ? ram_kb / 1024 : ram_kb);
-        snprintf(text, sizeof(text), "TOS %x.%02x, %s", s_tos_version >> 8, s_tos_version & 0xFF, ram);
-        emu_json_row(j, "System", text);
-        snprintf(text, sizeof(text), "68000 at %.0f MHz", ST_MHZ(st_cpu_speed()));
-        emu_json_row(j, "CPU", text);
-        st_screen_mode_t mode;
-        st_get_screen_mode(&mode);
-        snprintf(text, sizeof(text), "%d × %d, %d colours, %d Hz", mode.width, mode.height,
-                 1 << mode.planes, mode.hz);
-        emu_json_row(j, "Screen", text);
-        uint32_t ram_free, ram_largest;
-        if (st_ram_free(&ram_free, &ram_largest)) {
-            int len = snprintf(text, sizeof(text), "%lu KB of %s", (unsigned long)(ram_free / 1024), ram);
-            if (ram_largest < ram_free) {
-                snprintf(text + len, sizeof(text) - len, " <span class=\"dim\">(largest block %lu KB)</span>",
-                         (unsigned long)(ram_largest / 1024));
-            }
-            emu_json_row_bar(j, "Free RAM", text, 100 - (int)((uint64_t)ram_free * 100 / s_cfg.ram_size));
-        }
+        status_rows(j);
         return;
     }
     st_floppy_status_t fs;
@@ -580,8 +829,9 @@ static void status(emu_json_t *j, int section)
         uint64_t bytes = st_acsi_size(i);
         snprintf(text, sizeof(text), "%llu %s hard disk", (unsigned long long)(bytes >> (bytes >= 1 << 20 ? 20 : 10)),
                  bytes >= 1 << 20 ? "MB" : "KB");
+        uint64_t free_bytes, size = space_get(FLOPPIES + i, &free_bytes);
         emu_json_drive_space(j, drive_names[FLOPPIES + i], name, st_acsi_write_protected(i), as.light == i,
-                             as.reads[i], as.writes[i], text, 0, 0);
+                             as.reads[i], as.writes[i], text, free_bytes, size);
     }
     if (s_cfg.hd_path != NULL) {
         char last[100], letter[3] = { st_hd_drive(), ':', 0 };
@@ -589,7 +839,7 @@ static void status(emu_json_t *j, int section)
         if (verb) {
             snprintf(text, sizeof(text), "last %s: %s", verb, last);
         }
-        uint64_t free_bytes, size = space_get(2, &free_bytes);
+        uint64_t free_bytes, size = space_get(SPACE_SD, &free_bytes);
         emu_json_drive_space(j, letter, "data folder", false, false, 0, 0, verb ? text : "no files used yet",
                              free_bytes, size);
     }

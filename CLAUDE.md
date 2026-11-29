@@ -40,7 +40,9 @@ Keep `src/main.c` in step with esp32ste's `main/main.c`.
 Console: the runtime's (`h`) and esp32ste's: `k <hex>` tap a key by its
 scancode, `m <dx> <dy> <btn>` the mouse (a double click: `m 0 0 1`, `m 0 0
 0` twice, 40 ms apart), `j <hex>` the joystick in port 1 (held until the
-next `j`), `R <tos> <ram KB>`, `C <cpu>`.
+next `j`), `R <tos> <ram KB>`, `C <cpu>`, `T <text>` type (`\n` Return; the
+keys TOS's own tables give each character, a key every 4 frames). TOS 2.06
+takes the first key after its memory test; 1.62 doesn't.
 
 esp32ste's 4040777 (2026-11-29: the STE's fine scroll, raster colours,
 line keys, faster blits) followed: the core by itself, `main.c`'s `j` and

@@ -39,7 +39,14 @@ Keep `src/main.c` in step with esp32ste's `main/main.c`.
 
 Console: the runtime's (`h`) and esp32ste's: `k <hex>` tap a key by its
 scancode, `m <dx> <dy> <btn>` the mouse (a double click: `m 0 0 1`, `m 0 0
-0` twice, 40 ms apart), `R <tos> <ram KB>`, `C <cpu>`.
+0` twice, 40 ms apart), `j <hex>` the joystick in port 1 (held until the
+next `j`), `R <tos> <ram KB>`, `C <cpu>`.
+
+esp32ste's 4040777 (2026-11-29: the STE's fine scroll, raster colours,
+line keys, faster blits) followed: the core by itself, `main.c`'s `j` and
+`.line_key` (the boards' presenter; the window doesn't use it). Checked
+headless: `../esp32ste/tools/scrollboot.py hw` booted, two screenshots
+exactly the positions it computes (one grey mapped: sdlemu's lessons).
 
 Checked on the Pi (2026-11-15, headless): TOS 1.62, 1 MB, at 100% to the
 GEM desktop; C: opened by a double click (the data folder's folders);

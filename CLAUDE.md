@@ -14,7 +14,13 @@ glue.
 | `src/settings.c` | esp32ste's, over `emu/nvs.h` (section `atari`; defaults TOS 1.62, 1 MB) |
 | `src/tos_rom.c` | `st/roms/tos162.img`, `tos206.img` through `emu_rom_read()` (the boards map flash partitions of those names) |
 
-Keep `src/main.c` in step with esp32ste's `main/main.c`.
+Keep `src/main.c` in step with esp32ste's `main/main.c`. Followed to
+esp32ste `61d2291` (2026-11-30: `d804ae4`'s open-border frame shape, 416
+x 276 with square pixels, at the window's 600 lines where the boards take
+the panel's height; `61d2291`'s CPU clock, a PAL STE's 32.084988 MHz / 4):
+the next follow starts from there (`git -C ../esp32ste diff 61d2291 HEAD
+-- main/main.c`). esp32ste was changing that day (the STE's borders,
+colours within a line, the MFP's timers): expect more.
 
 ## Lessons
 

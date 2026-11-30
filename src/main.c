@@ -381,6 +381,27 @@ static void hid_mouse(int dx, int dy, uint8_t buttons)
     st_ikbd_mouse(dx, dy, buttons & 0x01, buttons & 0x02);
 }
 
+/* Gamepads (the runtime's): pad 0 (2, 3) the joystick in port 1, pad 1 the
+ * one in port 0, the mouse's (any button fire)
+ */
+static uint8_t s_gamepads[EMU_PADS];
+
+static void gamepad(int pad, const emu_pad_t *p)
+{
+    s_gamepads[pad] = (uint8_t)((p->buttons & EMU_PAD_UP ? 0x01 : 0) | (p->buttons & EMU_PAD_DOWN ? 0x02 : 0) |
+                                (p->buttons & EMU_PAD_LEFT ? 0x04 : 0) | (p->buttons & EMU_PAD_RIGHT ? 0x08 : 0) |
+                                (p->buttons & (EMU_PAD_FIRE | EMU_PAD_FIRE2) ? 0x80 : 0));
+    if (pad == 1) {
+        st_ikbd_joystick(0, s_gamepads[1]);
+        return;
+    }
+    uint8_t b = 0;
+    for (int i = 0; i < EMU_PADS; i++) {
+        b |= i != 1 ? s_gamepads[i] : 0;
+    }
+    st_ikbd_joystick(1, b);
+}
+
 /* ---- Setup screen choices ---- */
 
 static const char *const tos_names[] = { "TOS 1.62", "TOS 2.06", "" };
@@ -948,6 +969,7 @@ static const emu_machine_t machine = {
     .hid_key = hid_key,
     .hid_mouse = hid_mouse,
     .touchpad = hid_mouse,
+    .gamepad = gamepad,
     .choices = choices,
     .choice_count = sizeof(choices) / sizeof(choices[0]),
     .disks = &disks,

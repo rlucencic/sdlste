@@ -137,6 +137,7 @@ cmake -S . -B build -G Ninja && cmake --build build
 | Make a blank floppy | Setup screen → **Disks** → **New empty disk** |
 | Use a hard disk image | Insert it into **ACSI 0** on the **Disks** page and reset: with a driver on it (AHDI, HDDRIVER, ICD, PPDriver) TOS boots from it, its partitions are C: onward and `~/sdlemu` the next letter |
 | Use programs from the Pi | Copy them anywhere into `~/sdlemu`: it's drive C: |
+| Use a joystick | A gamepad is the joystick in port 1, a second one port 0's (the d-pad or the left stick, any button fire; Start Return, Back Space) |
 
 Images live in `~/sdlemu/st/`, settings in `~/.config/sdlemu/settings.ini`; the
 inserted images are remembered across starts. `build/sdlste --help` lists the options.

@@ -31,6 +31,10 @@ target_include_directories(sdlste PRIVATE
     "${ESP32STE_DIR}/components/atari_st/include"
     "${ESP32STE_DIR}/components/atari_st")
 sdlemu_add_cores(sdlste musashi diskspace)
+# The 68000 as esp32ste's sdkconfig.defaults has it (CONFIG_M68K_*): the
+# prefetch, the bus slots (st.c's slot_gaps() calls m68k_slot_lead()), the
+# fault address and the divide timing
+target_compile_definitions(sdlste PRIVATE M68K_PREFETCH M68K_BUS_SLOTS M68K_FAULT_ADDRESS M68K_DIVIDE_TIMING)
 target_link_libraries(sdlste PRIVATE sdlemu)
 target_compile_options(sdlste PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-unused-result)
 

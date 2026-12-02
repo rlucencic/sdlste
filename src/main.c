@@ -181,6 +181,9 @@ static void disk_space_check(void)
             s_space[d].writes = writes[d];
             s_space[d].waiting = true;      /* (the next second, if it stays so) */
         } else if (s_space[d].waiting) {
+            if (d < FLOPPIES) {
+                st_floppy_flush(d);     /* (an .MSA packed again) */
+            }
             image_space_count(d);
         }
     }
@@ -220,8 +223,10 @@ static void every_second(void)
  */
 static void run_frame(void)
 {
+    static const st_floppy_timing_t floppy[] = { ST_FLOPPY_FAST, ST_FLOPPY_AUTO, ST_FLOPPY_REAL };
     disk_space_check();
     st_set_cpu_speed(settings.cpu == SETTINGS_CPU_16MHZ ? 2 * ST_CPU_SPEED_8MHZ : ST_CPU_SPEED_8MHZ);
+    st_set_floppy_timing(floppy[settings.floppy <= SETTINGS_FLOPPY_REAL ? settings.floppy : SETTINGS_FLOPPY_AUTO]);
     st_run_frame();
 }
 
@@ -254,8 +259,9 @@ static bool start(void)
     s_cfg.tos_size = tos.size;
     s_cfg.start_resolution = settings.resolution;
     s_cfg.resolution_changed = resolution_changed;
+    s_cfg.start_hz = settings.video == SETTINGS_VIDEO_60HZ ? ST_START_60HZ : ST_START_50HZ;
 
-    bool ok = s_cfg.ram != NULL && s_cfg.rom != NULL && st_init(&s_cfg);
+    bool ok =s_cfg.ram != NULL && s_cfg.rom != NULL && st_init(&s_cfg);
     if (ok) {
         s_tos_version = tos.version;
     }
@@ -458,17 +464,56 @@ static void cpu_set(int i)
 }
 #endif
 
+/* The floppy's timing (st_set_floppy_timing()): right away, no restart.
+ * Auto: a program's own loader at a real drive's speed, TOS's loads fast
+ */
+static const char *const floppy_names[] = { "Fast", "Auto", "Real", "" };
+
+static int floppy_get(void)
+{
+    return settings.floppy;
+}
+
+static void floppy_set(int i)
+{
+    if (i >= SETTINGS_FLOPPY_FAST && i <= SETTINGS_FLOPPY_REAL) {
+        settings.floppy = i;    /* run_frame() takes it from here */
+        settings_save();
+    }
+}
+
+/* The frequency TOS starts at (os_conf's PAL bit, tos_patch.c): at the
+ * next start. esp32ste's TOS images (roms/README.md) are US ones; 50 Hz
+ * is a European STE's, which most demos and many games expect
+ */
+static const char *const video_names[] = { "50 Hz", "60 Hz", "" };
+
+static int video_get(void)
+{
+    return settings.video;
+}
+
+static void video_set(int i)
+{
+    if (i >= SETTINGS_VIDEO_50HZ && i <= SETTINGS_VIDEO_60HZ) {
+        settings.video = i;
+        settings_save();
+    }
+}
+
 static const emu_choice_t choices[] = {
     { "System", tos_names, tos_get, tos_set, false },
     { "Memory", ram_names, ram_get, ram_set, false },
 #if SETTINGS_CPU_CHOICE
     { "CPU", cpu_names, cpu_get, cpu_set, true },        /* live */
 #endif
+    { "Floppy", floppy_names, floppy_get, floppy_set, true },   /* live */
+    { "Video", video_names, video_get, video_set, false },
 };
 
 /* ---- Disks: floppies in A: and B:, hard disk images on ACSI 0 and 1 ---- */
 
-static const char *const extensions[] = { ".st", ".msa", ".img", ".hd", NULL };
+static const char *const extensions[] = { ".st", ".msa", ".stx", ".img", ".hd", NULL };
 static const char *const drive_names[DRIVES] = { "A:", "B:", "ACSI 0", "ACSI 1" };
 #define FLOPPY_BYTES 737280u
 #define MIB (1024u * 1024u)
@@ -585,7 +630,7 @@ static void floppy_removed(const char *path)
 static const disks_config_t disks = {
     .folder = ST_FLOPPY_FOLDER,
     .extensions = extensions,
-    .description = "Disk images (.ST, .MSA; .IMG, .HD hard disks)",
+    .description = "Disk images (.ST, .MSA, .STX; .IMG, .HD hard disks)",
     .title = "Disks",
     .button = "Disks",
     .nvs_namespace = "floppy",
@@ -659,10 +704,11 @@ static void status_rows(emu_json_t *j)
         "Turkish", "Finnish", "Norwegian", "Danish", "Saudi", "Dutch", "Czech", "Hungarian",
     };
     unsigned country = st_peek16(s.rom_base + 0x1C) >> 1;
-    snprintf(text, sizeof(text), "TOS %x.%02x (%s%s%x), %lu KB at $%06lX", s_tos_version >> 8, s_tos_version & 0xFF,
-             country < sizeof(countries) / sizeof(countries[0]) ? countries[country] : "",
+    snprintf(text, sizeof(text), "TOS %x.%02x (%s%s%x), %lu KB at $%06lX, starts at %s", s_tos_version >> 8,
+             s_tos_version & 0xFF, country < sizeof(countries) / sizeof(countries[0]) ? countries[country] : "",
              country < sizeof(countries) / sizeof(countries[0]) ? ", " : "", st_peek16(s.rom_base + 0x1A),
-             (unsigned long)(s.rom_size / 1024), (unsigned long)s.rom_base);
+             (unsigned long)(s.rom_size / 1024), (unsigned long)s.rom_base,
+             st_peek16(s.rom_base + 0x1C) & 1 ? "50 Hz (PAL)" : "60 Hz (US)");
     emu_json_row(j, "ROM", text);
 
     /* The MMU's banks (%00 128 KB, %01 512 KB, %10 2 MB), TOS's program area */
@@ -825,7 +871,7 @@ static void status_rows(emu_json_t *j)
              tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
     emu_json_row(j, "IKBD", text);
 
-    n = snprintf(text, sizeof(text), "A:, B: WD1772 (.ST; .MSA read-only); ACSI 0, 1 (.IMG, .HD)");
+    n = snprintf(text, sizeof(text), "A:, B: WD1772 (.ST, .MSA, .STX); ACSI 0, 1 (.IMG, .HD)");
     if (s_cfg.hd_path != NULL) {
         snprintf(text + n, sizeof(text) - n, "; %c: the data folder (GEMDOS)", st_hd_drive());
     }

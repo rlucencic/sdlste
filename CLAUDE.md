@@ -14,13 +14,19 @@ glue.
 | `src/settings.c` | esp32ste's, over `emu/nvs.h` (section `atari`; defaults TOS 1.62, 1 MB) |
 | `src/tos_rom.c` | `st/roms/tos162.img`, `tos206.img` through `emu_rom_read()` (the boards map flash partitions of those names) |
 
-Keep `src/main.c` in step with esp32ste's `main/main.c`. Followed to
-esp32ste `61d2291` (2026-11-30: `d804ae4`'s open-border frame shape, 416
-x 276 with square pixels, at the window's 600 lines where the boards take
-the panel's height; `61d2291`'s CPU clock, a PAL STE's 32.084988 MHz / 4):
-the next follow starts from there (`git -C ../esp32ste diff 61d2291 HEAD
--- main/main.c`). esp32ste was changing that day (the STE's borders,
-colours within a line, the MFP's timers): expect more.
+Keep `src/` in step with esp32ste's `main/`. Followed to esp32ste
+`eb110c4` (2026-12-02): `c767f19`'s Floppy row (Fast, Auto, Real:
+`st_set_floppy_timing()` each frame; an earlier follow had missed it),
+`e9e56ed`'s Video row (TOS starts at 50 Hz unless 60 Hz is chosen, the
+user's call: European titles), `5ac9c65`'s `.STX` images, `eb110c4`'s
+`.MSA` packed again after writes (`st_floppy_flush()` once a floppy's
+writes settle). Before: `61d2291` (2026-11-30: `d804ae4`'s open-border
+frame shape, 416 x 276 with square pixels, at the window's 600 lines
+where the boards take the panel's height; `61d2291`'s CPU clock, a PAL
+STE's 32.084988 MHz / 4). The next follow starts from `eb110c4` (`git -C
+../esp32ste diff eb110c4 HEAD -- main/`); to find a missed change, port
+esp32ste's `main/` afresh into a scratch folder (`port_glue.py`,
+`port_finish.py`) and diff it with `src/`.
 
 ## Lessons
 

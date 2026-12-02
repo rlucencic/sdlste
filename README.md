@@ -69,8 +69,12 @@ It belongs to the SDL desktop family of the ESP32 emulators:
 **Disks**
 - **Hard disk C:** the data folder, at file level: copy programs into it
   from the Pi or over the network, no disk image or driver needed
-- **Floppy drives A: and B:** `.ST` images (read and written) and `.MSA`
-  images (read-only), with a WD1772 controller that TOS can format disks on
+- **Floppy drives A: and B:** `.ST` and `.MSA` images (read and written: an
+  MSA is packed again a moment after the ST stops writing) and `.STX` (Pasti)
+  images of copy-protected originals, with a WD1772 controller that TOS can
+  format disks on. The disk turns as a real one does for a program's own
+  loader, while TOS's loads stay quick: the setup screen's Floppy row (Auto)
+  also offers Fast and Real
 - **New blank disks** from the setup screen: `EMPTY0001.ST`, `EMPTY0002.ST`, …
 - A disk in A: at power-on boots, as games expect
 
@@ -78,8 +82,9 @@ It belongs to the SDL desktop family of the ESP32 emulators:
 - **A window** of its own on the Pi's desktop (X11 or Wayland), resizable, full screen
   with Ctrl+Alt+F; the picture in the machine's shape, sharp pixels
 - **Setup screen** in the window, first thing at start and any time with Ctrl+Alt+M:
-  TOS, memory, CPU speed, the sound's volume, the drives and their images (insert, eject, new
-  blank ones), Start / Back / Restart, Reset
+  TOS, memory, CPU speed, the floppy's timing, the video (TOS starts at 50 Hz as a European
+  STE, or 60 Hz), the sound's volume, the drives and their images (insert, eject, new blank
+  ones), Start / Back / Restart, Reset
 - **The Pi's keyboard and mouse**: keys by position, as the boards' Bluetooth keyboards;
   a click in the window gives the mouse to the machine, Ctrl+Alt+G takes it back
 - **Web page** at `http://<the Pi>:8080/`: drop images (or ZIP files) onto it, insert
@@ -120,7 +125,7 @@ cmake -S . -B build -G Ninja && cmake --build build
 
 1. `build/sdlste`: the setup screen opens in a window.
 2. Choose the TOS and click **Start**.
-3. Put images into `~/sdlemu/st/` (floppies `.ST`, `.MSA`; hard disks `.IMG`, `.HD`),
+3. Put images into `~/sdlemu/st/` (floppies `.ST`, `.MSA`, `.STX`; hard disks `.IMG`, `.HD`),
    drop them on the window or the web page, and insert them on the setup screen's **Disks** page.
 
 ## Using it
@@ -192,10 +197,9 @@ flowchart LR
   heard, or with much software.
 - Over X forwarding (`ssh -Y`) every changed picture crosses the network: 8 to 15 a second, about 7 to a Mac
   (XQuartz, drawn in software).
-- `.STX` (Pasti) images of copy-protected originals don't work; `.MSA`
-  images are read-only.
+- A `.STX` (Pasti) image takes written sectors (kept in a hidden file beside it) but can't be
+  formatted.
 - No FPU, MIDI or Mega STE hardware.
-- Floppy access is faster than a real drive, which a few loaders may notice.
 
 ## Credits
 

@@ -13,7 +13,7 @@ glue.
 | `src/main.c` | The STE as an `emu_machine_t`: esp32ste's `main/main.c` through `../sdlemu/tools/port_glue.py` and `port_finish.py`, then by hand: esp32ste's menuconfig defaults as constants (colour monitor, every resolution, the data folder as C: and booting from it, the floppy and ACSI images in its st/), up to 4 MB and the Mega STE's 16 MHz as on the Tab5 (`SETTINGS_16MHZ`), free space by `statvfs()`, the time by `clock_gettime()`, no opcode table copies |
 | `src/settings.c` | esp32ste's, over `emu/nvs.h` (section `atari`; defaults an STE, TOS 1.62, 1 MB; the models' TOS and memory lists) |
 | `src/tos_rom.c` | `st/roms/tos100.img` ... `tos206.img` through `emu_rom_read()` (the boards map flash partitions of those names; 1.0x's 192 KB at $FC0000) |
-| `TODO.md` | The TT and the Falcon (the user's, 2026-12-16) |
+| `TODO.md` | The TT and the Falcon (the user's, 2026-12-16): since that day `../sdltt`'s |
 
 Keep `src/` in step with esp32ste's `main/`. Followed to esp32ste
 `aa920b5` (2026-12-16): `24847c6`'s Disks row naming the folder drive's

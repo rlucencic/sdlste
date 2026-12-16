@@ -2,6 +2,10 @@
 
 ## The TT and the Falcon (the user's request, 2026-12-16)
 
+Moved to `../sdltt` the same day (the user's call: one emulator of their
+own for the TT and the Falcon, a 68030 build; the machine in esp32ste's
+core behind `ST_TT`). Its TODO.md carries this plan on; kept here as it was.
+
 sdlste gets the Model row with esp32ste (ST, STE, Mega STE; the System
 row follows the model) and should also have an **Atari TT** and an
 **Atari Falcon**. The boards may never run them (a 68030 at 32 or 16 MHz,

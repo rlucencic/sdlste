@@ -1,8 +1,8 @@
 <h1 align="center">sdlste</h1>
 
 <p align="center">
-  <b>An Atari STE in an SDL 3 window on Linux or macOS.</b><br>
-  68000 at 8 MHz (also 16 MHz or as fast as it goes), TOS 1.62 / 2.06, up to 4 MB, floppies, hard disk, ACSI hard disk images.
+  <b>An Atari ST, STE or Mega STE in an SDL 3 window on Linux or macOS.</b><br>
+  68000 at 8 MHz (the Mega STE's 16 MHz), TOS 1.00 to 2.06, up to 4 MB, floppies, hard disk, ACSI hard disk images.
 </p>
 
 <p align="center">
@@ -56,12 +56,14 @@ It belongs to the SDL desktop family of the ESP32 emulators:
 ## Features
 
 **The machine**
-- 68000 ([Musashi](https://github.com/kstenerud/Musashi) core) at **8 MHz** like an STE. Also
-  faster, like an accelerator board: **16 MHz**. The rest of the machine
-  keeps the STE's timing; the choice applies at once, no restart
+- Three models, chosen on the setup screen with the TOS and memory each came with:
+  - **ST**: TOS 1.00, 1.02 or 1.04, 512 KB or 1 MB; no blitter, DMA sound
+    or STE video registers, 3-bit colours
+  - **STE**: TOS 1.62 or 2.06, 512 KB, 1 MB or 4 MB
+  - **Mega STE**: TOS 2.05 or 2.06, 1, 2 or 4 MB; its 68000 at **16 MHz**
+- 68000 ([Musashi](https://github.com/kstenerud/Musashi) core) at **8 MHz**; the Mega STE's 16 MHz
+  runs the CPU faster while the rest of the machine keeps the STE's timing
 - Real time at 8 MHz on the Pi with most of a core to spare
-- TOS 1.62 or 2.06, chosen on the setup screen
-- 512 KB, 1 MB or 4 MB of RAM
 - Low, medium and high resolution on one screen, like a multisync monitor;
   Set Preferences offers all three, and the last one is remembered
 - Blitter, YM2149 and STE DMA sound, MFP 68901, IKBD with the clock set from the Pi's time
@@ -82,7 +84,7 @@ It belongs to the SDL desktop family of the ESP32 emulators:
 - **A window** of its own on the Pi's desktop (X11 or Wayland), resizable, full screen
   with Ctrl+Alt+F; the picture in the machine's shape, sharp pixels
 - **Setup screen** in the window, first thing at start and any time with Ctrl+Alt+M:
-  TOS, memory, CPU speed, the floppy's timing, the video (TOS starts at 50 Hz as a European
+  the model, TOS, memory, the floppy's timing, the video (TOS starts at 50 Hz as a European
   STE, or 60 Hz), the sound's volume, the drives and their images (insert, eject, new blank
   ones), Start / Back / Restart, Reset
 - **The Pi's keyboard and mouse**: keys by position, as the boards' Bluetooth keyboards;
@@ -118,8 +120,10 @@ cmake -S . -B build -G Ninja && cmake --build build
 
 ### 3. ROMs
 
-`tos162.img` and/or `tos206.img` in the data folder's `st/roms/`
-(`~/sdlemu/st/roms`), named as esp32ste's. Not part of this repository.
+The TOS images in the data folder's `st/roms/` (`~/sdlemu/st/roms`), named as
+esp32ste's: `tos100.img`, `tos102.img`, `tos104.img` (the ST's), `tos162.img`,
+`tos206.img` (the STE's) and `tos205.img` (the Mega STE's, with `tos206.img`).
+Any of them is enough. Not part of this repository.
 
 ### 4. First start
 

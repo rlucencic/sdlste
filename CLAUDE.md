@@ -10,11 +10,22 @@ glue.
 
 | Path | What |
 |---|---|
-| `src/main.c` | The STE as an `emu_machine_t`: esp32ste's `main/main.c` through `../sdlemu/tools/port_glue.py` and `port_finish.py`, then by hand: esp32ste's menuconfig defaults as constants (colour monitor, every resolution, the data folder as C: and booting from it, the floppy and ACSI images in its st/), up to 4 MB and the CPU choice as on the Tab5, free space by `statvfs()`, the time by `clock_gettime()`, no opcode table copies |
-| `src/settings.c` | esp32ste's, over `emu/nvs.h` (section `atari`; defaults TOS 1.62, 1 MB) |
-| `src/tos_rom.c` | `st/roms/tos162.img`, `tos206.img` through `emu_rom_read()` (the boards map flash partitions of those names) |
+| `src/main.c` | The STE as an `emu_machine_t`: esp32ste's `main/main.c` through `../sdlemu/tools/port_glue.py` and `port_finish.py`, then by hand: esp32ste's menuconfig defaults as constants (colour monitor, every resolution, the data folder as C: and booting from it, the floppy and ACSI images in its st/), up to 4 MB and the Mega STE's 16 MHz as on the Tab5 (`SETTINGS_16MHZ`), free space by `statvfs()`, the time by `clock_gettime()`, no opcode table copies |
+| `src/settings.c` | esp32ste's, over `emu/nvs.h` (section `atari`; defaults an STE, TOS 1.62, 1 MB; the models' TOS and memory lists) |
+| `src/tos_rom.c` | `st/roms/tos100.img` ... `tos206.img` through `emu_rom_read()` (the boards map flash partitions of those names; 1.0x's 192 KB at $FC0000) |
+| `TODO.md` | The TT and the Falcon (the user's, 2026-12-16) |
 
 Keep `src/` in step with esp32ste's `main/`. Followed to esp32ste
+`9834991`, its models (2026-12-16, the user's: "sdlste should look the same"): the Model
+row (ST, STE, Mega STE) with the System and Memory rows following it
+(`choice_names()`), no CPU row (the Mega STE's 16 MHz is its own), the
+model to `st_init()`, the console's `R <model> <tos> <ram KB>`, the ST's
+palette on the status page; the setup rows' code the same as esp32ste's
+but a comment. Checked headless on the Linux PC (`XDG_CONFIG_HOME` a
+scratch folder: the settings file is otherwise the user's): the rows
+follow the model, the ST with TOS 1.04 to its desktop at 8 MHz, the Mega
+STE with TOS 2.06 at 16 MHz. The next follow starts from `9834991`
+(`git -C ../esp32ste diff 9834991 HEAD -- main/`). Before: esp32ste
 `eb110c4` (2026-12-02): `c767f19`'s Floppy row (Fast, Auto, Real:
 `st_set_floppy_timing()` each frame; an earlier follow had missed it),
 `e9e56ed`'s Video row (TOS starts at 50 Hz unless 60 Hz is chosen, the
@@ -23,8 +34,7 @@ user's call: European titles), `5ac9c65`'s `.STX` images, `eb110c4`'s
 writes settle). Before: `61d2291` (2026-11-30: `d804ae4`'s open-border
 frame shape, 416 x 276 with square pixels, at the window's 600 lines
 where the boards take the panel's height; `61d2291`'s CPU clock, a PAL
-STE's 32.084988 MHz / 4). The next follow starts from `eb110c4` (`git -C
-../esp32ste diff eb110c4 HEAD -- main/`); to find a missed change, port
+STE's 32.084988 MHz / 4). To find a missed change, port
 esp32ste's `main/` afresh into a scratch folder (`port_glue.py`,
 `port_finish.py`) and diff it with `src/`.
 
@@ -52,7 +62,7 @@ esp32ste's `main/` afresh into a scratch folder (`port_glue.py`,
 Console: the runtime's (`h`) and esp32ste's: `k <hex>` tap a key by its
 scancode, `m <dx> <dy> <btn>` the mouse (a double click: `m 0 0 1`, `m 0 0
 0` twice, 40 ms apart), `j <hex>` the joystick in port 1 (held until the
-next `j`), `R <tos> <ram KB>`, `C <cpu>`, `T <text>` type (`\n` Return; the
+next `j`), `R <model> <tos> <ram KB>` (as esp32ste's), `T <text>` type (`\n` Return; the
 keys TOS's own tables give each character, a key every 4 frames). TOS 2.06
 takes the first key after its memory test; 1.62 doesn't.
 
@@ -70,5 +80,5 @@ Mac through XQuartz, `pi.sh run`): TOS 2.06, 4 MB, the grabbed mouse
 (2026-11-16, headless): HDDRIVER 13.02's demo image in ACSI 0 (`F 2
 /tmp/hddrdemo.img`, then `r`), TOS 2.06 booted through it, C: opened by a
 double click showed its files, the data folder's drive was D:. Not yet:
-sound heard, floppies, 16 MHz, games. The CPU row is 8 or 16 MHz:
-esp32ste's Fastest was taken out (2026-11-17), as no other machine has one.
+sound heard, floppies, games. The CPU row (8 or 16 MHz) went with
+esp32ste's models (2026-12-16): the Mega STE runs at 16 MHz.

@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* A TOS image from the machine's roms/ folder (<name>.img: tos162.img,
+/* A TOS image from the machine's roms/ folder (<name>.img: tos100.img ...
  * tos206.img; the boards map it from a flash partition of that name), read
  * into memory (big-endian)
  */

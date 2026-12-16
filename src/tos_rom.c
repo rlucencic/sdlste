@@ -37,7 +37,7 @@ bool tos_rom_map(const char *name, tos_rom_t *rom)
     memset(buf, 0xFF, TOS_SIZE);
     long n = emu_rom_read(file, buf, TOS_SIZE);
     uint32_t base = n >= 0x20 ? rd32(buf + 0x08) : 0;
-    if (n < 0x20 || rd16(buf) != 0x602E || (base != 0xE00000 && base != 0xFC0000)) {
+    if (n < 0x20 || (rd16(buf) & 0xFF00) != 0x6000 || (base != 0xE00000 && base != 0xFC0000)) {   /* (bra.s: 1.00's $601E, the rest $602E) */
         if (n >= 0) {
             EMU_LOGE(TAG, "%s: no TOS image (header %04x, base %06lx)", file, rd16(buf), (unsigned long)base);
         }
@@ -52,7 +52,7 @@ bool tos_rom_map(const char *name, tos_rom_t *rom)
              country_id < sizeof(countries) / sizeof(countries[0]) ? countries[country_id] : "??",
              (country & 1) ? "PAL" : "NTSC", (unsigned long)base);
     rom->data = buf;
-    rom->size = TOS_SIZE;
+    rom->size = base == 0xFC0000 ? 192 * 1024 : TOS_SIZE;   /* (TOS 1.00-1.04: 192 KB at $FC0000) */
     rom->version = version;
     rom->base = base;
     return true;

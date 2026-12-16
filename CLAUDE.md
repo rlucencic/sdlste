@@ -16,7 +16,9 @@ glue.
 | `TODO.md` | The TT and the Falcon (the user's, 2026-12-16) |
 
 Keep `src/` in step with esp32ste's `main/`. Followed to esp32ste
-`9834991`, its models (2026-12-16, the user's: "sdlste should look the same"): the Model
+`aa920b5` (2026-12-16): `24847c6`'s Disks row naming the folder drive's
+cartridge program, EMUDRIVE.TOS (the web page; checked headless here).
+Before: `9834991`, its models (2026-12-16, the user's: "sdlste should look the same"): the Model
 row (ST, STE, Mega STE) with the System and Memory rows following it
 (`choice_names()`), no CPU row (the Mega STE's 16 MHz is its own), the
 model to `st_init()`, the console's `R <model> <tos> <ram KB>`, the ST's
@@ -24,8 +26,8 @@ palette on the status page; the setup rows' code the same as esp32ste's
 but a comment. Checked headless on the Linux PC (`XDG_CONFIG_HOME` a
 scratch folder: the settings file is otherwise the user's): the rows
 follow the model, the ST with TOS 1.04 to its desktop at 8 MHz, the Mega
-STE with TOS 2.06 at 16 MHz. The next follow starts from `9834991`
-(`git -C ../esp32ste diff 9834991 HEAD -- main/`). Before: esp32ste
+STE with TOS 2.06 at 16 MHz. The next follow starts from `aa920b5`
+(`git -C ../esp32ste diff aa920b5 HEAD -- main/`). Before: esp32ste
 `eb110c4` (2026-12-02): `c767f19`'s Floppy row (Fast, Auto, Real:
 `st_set_floppy_timing()` each frame; an earlier follow had missed it),
 `e9e56ed`'s Video row (TOS starts at 50 Hz unless 60 Hz is chosen, the

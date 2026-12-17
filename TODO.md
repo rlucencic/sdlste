@@ -12,7 +12,7 @@ row follows the model) and should also have an **Atari TT** and an
 up to 14 MB of RAM): this is the desktop version's.
 
 **The ROMs** (TOSEC's "Atari ST - Operating Systems - [IMG]" set on the
-user's Drive, Development/Emulators/ATARIST; unpacked into
+user's Drive, Development/Emulators/ATARI_ST_STE_TT; unpacked into
 `~/Development/ste-dl/2026-12-16/tos/`, not in git):
 
 | Machine | TOS | Images |

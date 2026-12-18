@@ -12,8 +12,8 @@
 #include <time.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/statvfs.h>
-#include <pthread.h>
+#include "emu/host.h"
+#include "emu/thread.h"
 #include <unistd.h>
 #include "emu/log.h"
 #include "emu/console.h"
@@ -46,13 +46,7 @@ static int64_t now_us(void)
 /* Free space where a path is (the boards: the SD card's) */
 static bool space_at(const char *path, uint64_t *total, uint64_t *free_bytes)
 {
-    struct statvfs vfs;
-    if (path == NULL || statvfs(path, &vfs) != 0) {
-        return false;
-    }
-    *total = (uint64_t)vfs.f_blocks * vfs.f_frsize;
-    *free_bytes = (uint64_t)vfs.f_bavail * vfs.f_frsize;
-    return true;
+    return path != NULL && emu_disk_space(path, total, free_bytes);
 }
 
 /* ---- Memory: the ST's RAM (up to 4 MB, as on the Tab5) and ROM copy ---- */
@@ -126,23 +120,23 @@ typedef struct {
 } space_t;
 
 static space_t s_space[DRIVES + 1];     /* A:, B:, ACSI 0, ACSI 1, the data folder */
-static pthread_mutex_t s_space_lock = PTHREAD_MUTEX_INITIALIZER;
+static emu_mutex_t s_space_lock = EMU_MUTEX_INIT;
 
 static void space_set(int d, uint64_t free_bytes, uint64_t size)
 {
-    pthread_mutex_lock(&s_space_lock);
+    emu_mutex_lock(&s_space_lock);
     s_space[d].free = free_bytes;
     s_space[d].size = size;
-    pthread_mutex_unlock(&s_space_lock);
+    emu_mutex_unlock(&s_space_lock);
 }
 
 /* The figures for the web page: the size, 0 if not known */
 static uint64_t space_get(int d, uint64_t *free_bytes)
 {
-    pthread_mutex_lock(&s_space_lock);
+    emu_mutex_lock(&s_space_lock);
     *free_bytes = s_space[d].free;
     uint64_t size = s_space[d].size;
-    pthread_mutex_unlock(&s_space_lock);
+    emu_mutex_unlock(&s_space_lock);
     return size;
 }
 

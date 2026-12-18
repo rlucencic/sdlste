@@ -6,7 +6,7 @@
 # The STE itself is esp32ste's (../esp32ste/components/atari_st, platform
 # independent), the runtime sdlemu's (../sdlemu), the 68000 (Musashi)
 # esp32emu's (../esp32emu): all four cloned side by side.
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 project(sdlste C)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -36,6 +36,7 @@ sdlemu_add_cores(sdlste musashi diskspace)
 # fault address and the divide timing
 target_compile_definitions(sdlste PRIVATE M68K_PREFETCH M68K_BUS_SLOTS M68K_FAULT_ADDRESS M68K_DIVIDE_TIMING)
 target_link_libraries(sdlste PRIVATE sdlemu)
-target_compile_options(sdlste PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-unused-result)
+sdlemu_runtime_dlls(sdlste)
+sdlemu_warnings(sdlste -Wno-unused-result)
 
 install(TARGETS sdlste)

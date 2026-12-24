@@ -69,7 +69,8 @@ It belongs to the SDL desktop family of the ESP32 emulators:
     own behind this computer (192.0.2.0/24, the gateway 192.0.2.2, DNS
     192.0.2.3), as FreeMiNT's RIEBLSTE.XIF driver expects it
 - 68000 ([Musashi](https://github.com/kstenerud/Musashi) core) at **8 MHz**; the Mega STE's 16 MHz
-  runs the CPU faster while the rest of the machine keeps the STE's timing
+  runs the CPU faster while the rest of the machine keeps the STE's timing: what its 16 KB cache
+  holds runs at 16 MHz, writes and misses wait for the 8 MHz bus, as on a real one
 - Real time at 8 MHz on the Pi with most of a core to spare
 - Low, medium and high resolution on one screen, like a multisync monitor;
   Set Preferences offers all three, and the last one is remembered
@@ -212,7 +213,7 @@ flowchart LR
 - A `.STX` (Pasti) image takes written sectors (kept in a hidden file beside it) but can't be
   formatted.
 - No FPU or MIDI; of the Mega STE's own hardware only its control registers, its clock and its
-  serial chip, VME bus and network card (no cache timing). The ST's own serial port (Modem 1) isn't
+  serial chip, VME bus and network card, and its 16 MHz bus and cache. The ST's own serial port (Modem 1) isn't
   there yet.
 - TOS 1.00 can't start Atari's AHDI 6.061 from a hard disk image: the driver puts memory it adds
   for TOS 1.00 over its own boot loader and crashes. Use TOS 1.02 or later with that driver.

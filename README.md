@@ -1,7 +1,7 @@
 <h1 align="center">sdlste</h1>
 
 <p align="center">
-  <b>An Atari ST, STE or Mega STE in an SDL 3 window on Linux or macOS.</b><br>
+  <b>An Atari ST, Mega ST, STE or Mega STE in an SDL 3 window on Linux or macOS.</b><br>
   68000 at 8 MHz (the Mega STE's 16 MHz), TOS 1.00 to 2.06, up to 4 MB, floppies, hard disk, ACSI hard disk images.
 </p>
 
@@ -56,11 +56,14 @@ It belongs to the SDL desktop family of the ESP32 emulators:
 ## Features
 
 **The machine**
-- Three models, chosen on the setup screen with the TOS and memory each came with:
+- Four models, chosen on the setup screen with the TOS and memory each came with:
   - **ST**: TOS 1.00, 1.02 or 1.04, 512 KB or 1 MB; no blitter, DMA sound
     or STE video registers, 3-bit colours
+  - **Mega ST**: TOS 1.02 or 1.04, 1, 2 or 4 MB; the ST with the blitter and
+    a battery clock, which TOS reads at boot and sets with the time
   - **STE**: TOS 1.62 or 2.06, 512 KB, 1 MB or 4 MB
-  - **Mega STE**: TOS 2.05 or 2.06, 1, 2 or 4 MB; its 68000 at **16 MHz**
+  - **Mega STE**: TOS 2.05 or 2.06, 1, 2 or 4 MB; its 68000 at **16 MHz**; the
+    battery clock too
 - 68000 ([Musashi](https://github.com/kstenerud/Musashi) core) at **8 MHz**; the Mega STE's 16 MHz
   runs the CPU faster while the rest of the machine keeps the STE's timing
 - Real time at 8 MHz on the Pi with most of a core to spare
@@ -204,7 +207,8 @@ flowchart LR
   (XQuartz, drawn in software).
 - A `.STX` (Pasti) image takes written sectors (kept in a hidden file beside it) but can't be
   formatted.
-- No FPU, MIDI or Mega STE hardware.
+- No FPU or MIDI; of the Mega STE's own hardware only its control registers and its clock (no
+  second serial port, VME bus or cache timing).
 
 ## Credits
 

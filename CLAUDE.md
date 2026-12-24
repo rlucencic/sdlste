@@ -83,4 +83,10 @@ Mac through XQuartz, `pi.sh run`): TOS 2.06, 4 MB, the grabbed mouse
 /tmp/hddrdemo.img`, then `r`), TOS 2.06 booted through it, C: opened by a
 double click showed its files, the data folder's drive was D:. Not yet:
 sound heard, floppies, games. The CPU row (8 or 16 MHz) went with
-esp32ste's models (2026-12-16): the Mega STE runs at 16 MHz.
+esp32ste's models (2026-12-16): the Mega STE runs at 16 MHz. The Mega ST
+(2026-12-24, esp32ste's): settings value 3 (the saved values stay), shown
+second on the Model row (`model_order[]`), TOS 1.02 or 1.04, 1, 2 or 4
+MB; the Megas' RP5C15 clock in the core. Checked headless: TOS 1.04 to
+its desktop at 99%, its Options menu's Blitter ticked, the status row
+"Atari Mega ST: a 68000 at 8 MHz, 2 MB RAM, blitter, YM2149, clock";
+sdlemu's smoke tests `st`, `tt`, `falcon`, `falcondsp` pass.

@@ -11,7 +11,10 @@
  * CPU row went, the model sets the speed: the ST and the STE 8 MHz, the
  * Mega STE 16 MHz)
  */
-enum { SETTINGS_MODEL_ST, SETTINGS_MODEL_STE, SETTINGS_MODEL_MEGA_STE, SETTINGS_MODELS };
+/* The Mega ST since 2026-12-24, last so the saved values stay (the Model
+ * row shows it after the ST: main.c)
+ */
+enum { SETTINGS_MODEL_ST, SETTINGS_MODEL_STE, SETTINGS_MODEL_MEGA_STE, SETTINGS_MODEL_MEGA_ST, SETTINGS_MODELS };
 
 /* The TOS images, each st/roms/<name>.img (settings_tos_partition(); the
  * boards' flash partitions of those names). 0 and 1 the values the NVS key had before the models

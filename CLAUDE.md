@@ -98,4 +98,8 @@ in `src/main.c` (not esp32ste's `main/`): Modem 2 (SCC B) 2331, Serial 2
 while the model is the Mega STE. No SLIP (sdltt's `SDLTT_SLIP`) and no
 Modem 1 yet (the MFP's USART is the TT builds' alone). Checked headless:
 an AUTO program in the data folder echoing BIOS device 7, then 8, gave
-back what `nc`-style clients sent on 2331 and on 2332.
+back what `nc`-style clients sent on 2331 and on 2332. The Mega STE's SCU
+masks (2026-12-24, the core's): the status page's Interrupts row as
+esp32ste's `main/main.c` has it, what passes the 68000's mask and the
+SCU's ("Mask 3, the SCU's $14 and $60 (VBL, SCC, MFP on)"); checked
+headless, the STE's row as before.

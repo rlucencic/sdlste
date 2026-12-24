@@ -90,3 +90,12 @@ MB; the Megas' RP5C15 clock in the core. Checked headless: TOS 1.04 to
 its desktop at 99%, its Options menu's Blitter ticked, the status row
 "Atari Mega ST: a 68000 at 8 MHz, 2 MB RAM, blitter, YM2149, clock";
 sdlemu's smoke tests `st`, `tt`, `falcon`, `falcondsp` pass.
+
+The Mega STE's SCC (2026-12-24, esp32ste's `scc.c`; z8530 among the
+cores): its lines on TCP ports of 127.0.0.1 as sdltt's, sdlste's own code
+in `src/main.c` (not esp32ste's `main/`): Modem 2 (SCC B) 2331, Serial 2
+(SCC A) 2332, one client each, listening from the start, passed on only
+while the model is the Mega STE. No SLIP (sdltt's `SDLTT_SLIP`) and no
+Modem 1 yet (the MFP's USART is the TT builds' alone). Checked headless:
+an AUTO program in the data folder echoing BIOS device 7, then 8, gave
+back what `nc`-style clients sent on 2331 and on 2332.

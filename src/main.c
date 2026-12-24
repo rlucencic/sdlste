@@ -16,6 +16,7 @@
 #include "emu/thread.h"
 #include <unistd.h>
 #include "emu/log.h"
+#include "emu/net.h"
 #include "emu/console.h"
 #include "emu/emu.h"
 #include "settings.h"
@@ -213,11 +214,98 @@ static void every_second(void)
  */
 #define ST_MHZ(speed)   (8.021247f * (speed) / ST_CPU_SPEED_8MHZ)     /* (a PAL STE's 32.084988 MHz / 4) */
 
+/* ---- The Mega STE's SCC lines as TCP ports on 127.0.0.1 (sdlste's own,
+ * as sdltt's: not in esp32ste's main/) ----
+ *
+ * Modem 2 (SCC B) on 2331, Serial 2 (SCC A) on 2332, sdltt's numbers: one
+ * client each (nc, telnet, a terminal program); what the Mega STE sends
+ * goes to it, what the client sends is queued for its receiver. Listening
+ * from the start, passed on only while the model has the SCC (else what
+ * comes in is dropped). Polled on the emulation task before each frame
+ * (the core's tx callback comes on that task too). Modem 1, the MFP's
+ * USART, is the TT builds' alone so far.
+ */
+enum { SERIAL_LINES = 2 };
+static const struct { int channel, port; const char *name; } s_lines[SERIAL_LINES] = {
+    { 1, 2331, "Modem 2 (SCC B)" }, { 0, 2332, "Serial 2 (SCC A)" },
+};
+static emu_socket_t s_listen[SERIAL_LINES] = { EMU_NO_SOCKET, EMU_NO_SOCKET };
+static emu_socket_t s_client[SERIAL_LINES] = { EMU_NO_SOCKET, EMU_NO_SOCKET };
+static uint8_t s_pending[SERIAL_LINES][256];    /* received, not yet taken by the SCC */
+static int s_pending_n[SERIAL_LINES];
+
+static void serial_open(void)
+{
+    static bool done;
+    if (done) {
+        return;
+    }
+    done = true;
+    for (int i = 0; i < SERIAL_LINES; i++) {
+        emu_socket_t fd = emu_net_listen(false, s_lines[i].port, 1);
+        if (fd == EMU_NO_SOCKET) {
+            EMU_LOGW(TAG, "%s: no port %d (%s)", s_lines[i].name, s_lines[i].port, emu_net_error());
+            continue;
+        }
+        emu_net_nonblocking(fd);
+        s_listen[i] = fd;
+        EMU_LOGI(TAG, "%s on 127.0.0.1:%d (the Mega STE's)", s_lines[i].name, s_lines[i].port);
+    }
+}
+
+static void serial_out(int channel, uint8_t byte)
+{
+    for (int i = 0; i < SERIAL_LINES; i++) {
+        if (s_lines[i].channel == channel && s_client[i] != EMU_NO_SOCKET) {
+            (void)emu_net_send(s_client[i], &byte, 1);  /* (a full socket drops it: a line has no flow control here) */
+        }
+    }
+}
+
+static void serial_poll(void)
+{
+    serial_open();
+    bool scc = s_cfg.model == ST_MODEL_MEGA_STE;
+    for (int i = 0; i < SERIAL_LINES; i++) {
+        if (s_listen[i] != EMU_NO_SOCKET && s_client[i] == EMU_NO_SOCKET) {
+            emu_socket_t c = emu_net_accept(s_listen[i]);
+            if (c != EMU_NO_SOCKET) {
+                emu_net_nonblocking(c);
+                s_client[i] = c;
+                s_pending_n[i] = 0;
+                EMU_LOGI(TAG, "%s: connected", s_lines[i].name);
+            }
+        }
+        if (s_client[i] == EMU_NO_SOCKET) {
+            continue;
+        }
+        if (s_pending_n[i] < (int)sizeof(s_pending[i])) {
+            int n = emu_net_recv(s_client[i], s_pending[i] + s_pending_n[i], sizeof(s_pending[i]) - s_pending_n[i]);
+            if (n == 0 || n == -1) {
+                emu_net_close(s_client[i]);
+                s_client[i] = EMU_NO_SOCKET;
+                EMU_LOGI(TAG, "%s: closed", s_lines[i].name);
+                continue;
+            }
+            if (n > 0) {
+                s_pending_n[i] += n;
+            }
+        }
+        int k = 0;
+        while (k < s_pending_n[i] && (!scc || st_scc_receive(s_lines[i].channel, s_pending[i][k]))) {
+            k++;
+        }
+        memmove(s_pending[i], s_pending[i] + k, s_pending_n[i] - k);
+        s_pending_n[i] -= k;
+    }
+}
+
 /* The emulation task sets the floppy's timing before each frame: the
  * setting may change on another task (setup screen, console) at any time
  */
 static void run_frame(void)
 {
+    serial_poll();
     static const st_floppy_timing_t floppy[] = { ST_FLOPPY_FAST, ST_FLOPPY_AUTO, ST_FLOPPY_REAL };
     disk_space_check();
     st_set_floppy_timing(floppy[settings.floppy <= SETTINGS_FLOPPY_REAL ? settings.floppy : SETTINGS_FLOPPY_AUTO]);
@@ -268,6 +356,7 @@ static bool start(void)
     bool ok =s_cfg.ram != NULL && s_cfg.rom != NULL && st_init(&s_cfg);
     if (ok) {
         s_tos_version = tos.version;
+        st_scc_tx(serial_out);
     }
     tos_rom_unmap(&tos);    /* st_init copied it */
     s_cfg.tos = NULL;
@@ -756,7 +845,7 @@ static void status_rows(emu_json_t *j)
              model == ST_MODEL_MEGA_STE ? "Mega STE" : "STE",
              mhz, mhz > 8.5f ? " (8 MHz bus)" : "", ram,
              model == ST_MODEL_ST ? "YM2149" : model == ST_MODEL_MEGA_ST ? "blitter, YM2149, clock" :
-             model == ST_MODEL_MEGA_STE ? "blitter, YM2149, DMA sound, clock" : "blitter, YM2149, DMA sound");
+             model == ST_MODEL_MEGA_STE ? "blitter, YM2149, DMA sound, clock, SCC" : "blitter, YM2149, DMA sound");
     emu_json_row(j, "System", text);
 
     /* TOS's header: os_date $MMDDYYYY at $18, os_conf (country << 1 | PAL) at $1C */

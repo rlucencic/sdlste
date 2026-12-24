@@ -30,7 +30,7 @@ target_include_directories(sdlste PRIVATE
     src
     "${ESP32STE_DIR}/components/atari_st/include"
     "${ESP32STE_DIR}/components/atari_st")
-sdlemu_add_cores(sdlste musashi diskspace)
+sdlemu_add_cores(sdlste musashi diskspace z8530)   # (z8530: the Mega STE's SCC)
 # The 68000 as esp32ste's sdkconfig.defaults has it (CONFIG_M68K_*): the
 # prefetch, the bus slots (st.c's slot_gaps() calls m68k_slot_lead()), the
 # fault address and the divide timing

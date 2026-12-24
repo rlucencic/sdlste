@@ -22,6 +22,7 @@
 #include "settings.h"
 #include "st.h"
 #include "tos_rom.h"
+#include "usernet.h"
 
 static const char *TAG = "main";
 
@@ -300,12 +301,80 @@ static void serial_poll(void)
     }
 }
 
+/* ---- The Mega STE's VME LAN card (Riebl's, esp32ste's vme.c; sdlste's
+ * own, as sdltt's TT) on esp32emu's usernet: a NAT in user mode,
+ * 192.0.2.0/24, the gateway 192.0.2.2 this computer (its 127.0.0.1) and
+ * the way out, DNS at 192.0.2.3 (a guest on another /24 moves it there:
+ * follow_guest); this computer's ports forwarded to the Mega STE's as
+ * SDLSTE_FORWARDS lists them: <port>:<the Mega STE's port>[,...]
+ * (127.0.0.1 only; none by default). FreeMiNT's RIEBLSTE.XIF finds the
+ * card at $C0FFF0 ---- */
+
+static usernet_t *s_net;
+static usernet_config_t s_net_cfg;
+
+static void net_send(const uint8_t *frame, int len)
+{
+    if (s_net) {
+        usernet_from_guest(s_net, frame, len);
+    }
+}
+
+static void net_log(void *ctx, const char *text)
+{
+    (void)ctx;
+    EMU_LOGW(TAG, "%s", text);
+}
+
+static void net_start(void)
+{
+    if (s_net) {
+        return;
+    }
+    usernet_config_t nc = { .loopback_only = true, .follow_guest = true, .log = net_log };
+    const char *spec = getenv("SDLSTE_FORWARDS");
+    for (const char *p = spec; p && *p && nc.nfwd < USERNET_FORWARDS;) {
+        unsigned h, g;
+        if (sscanf(p, "%u:%u", &h, &g) == 2 && h && h < 65536 && g && g < 65536) {
+            nc.fwd[nc.nfwd].host_port = (uint16_t)h;
+            nc.fwd[nc.nfwd++].guest_port = (uint16_t)g;
+        } else {
+            EMU_LOGW(TAG, "SDLSTE_FORWARDS: %s: not <port>:<the Mega STE's port>[,...]", p);
+            break;
+        }
+        p = strchr(p, ',');
+        p = p ? p + 1 : NULL;
+    }
+    s_net_cfg = nc;
+    s_net = usernet_new(&nc);
+    if (!s_net) {
+        EMU_LOGW(TAG, "no network: usernet couldn't start");
+    }
+}
+
+/* Each frame: the sockets, then the frames the card has buffers for */
+static void net_poll(void)
+{
+    if (!s_net || s_cfg.model != ST_MODEL_MEGA_STE) {
+        return;
+    }
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    usernet_poll(s_net, (uint32_t)((uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u));
+    const uint8_t *f;
+    int n;
+    while ((n = usernet_peek(s_net, &f)) > 0 && st_lan_receive(f, n) != ST_LAN_BUSY) {
+        usernet_pop(s_net);
+    }
+}
+
 /* The emulation task sets the floppy's timing before each frame: the
  * setting may change on another task (setup screen, console) at any time
  */
 static void run_frame(void)
 {
     serial_poll();
+    net_poll();
     static const st_floppy_timing_t floppy[] = { ST_FLOPPY_FAST, ST_FLOPPY_AUTO, ST_FLOPPY_REAL };
     disk_space_check();
     st_set_floppy_timing(floppy[settings.floppy <= SETTINGS_FLOPPY_REAL ? settings.floppy : SETTINGS_FLOPPY_AUTO]);
@@ -352,6 +421,11 @@ static bool start(void)
     s_cfg.start_hz = settings.video == SETTINGS_VIDEO_60HZ ? ST_START_60HZ : ST_START_50HZ;
     s_cfg.model = models[settings.model < SETTINGS_MODELS ? settings.model : SETTINGS_MODEL_STE];
     s_cfg.max_cpu_speed = SETTINGS_16MHZ ? 0 : ST_CPU_SPEED_8MHZ;
+    s_cfg.vme_lan = true;                   /* (the Mega STE's: sdlste has the memory and the network) */
+    if (s_cfg.model == ST_MODEL_MEGA_STE) {
+        net_start();
+        st_lan_tx(net_send);
+    }
 
     bool ok =s_cfg.ram != NULL && s_cfg.rom != NULL && st_init(&s_cfg);
     if (ok) {
@@ -1044,6 +1118,36 @@ static void status_rows(emu_json_t *j)
                  "; %c: the data folder (GEMDOS, through the emulator's cartridge EMUDRIVE.TOS)", st_hd_drive());
     }
     emu_json_row(j, "Disks", text);
+
+    if (model == ST_MODEL_MEGA_STE) {
+        st_lan_status_t ls;
+        st_lan_status(&ls);
+        int k = snprintf(text, sizeof(text), "Riebl VME LAN card %02x:%02x:%02x:%02x:%02x:%02x%s", ls.mac[0], ls.mac[1],
+                         ls.mac[2], ls.mac[3], ls.mac[4], ls.mac[5], ls.running ? " (running)" : " (stopped)");
+        if (s_net) {
+            usernet_stats_t ns;
+            usernet_stats(s_net, &ns);
+            unsigned a = ns.net >> 24, b = (ns.net >> 16) & 255, c = (ns.net >> 8) & 255;
+            k += snprintf(text + k, sizeof(text) - (size_t)k, "; NAT %u.%u.%u.0/24, gateway %u.%u.%u.2 (this computer); "
+                          "the Mega STE ", a, b, c, a, b, c);
+            if (ns.guest_seen) {
+                k += snprintf(text + k, sizeof(text) - (size_t)k, "%u.%u.%u.%u", (unsigned)(ns.guest_ip >> 24),
+                              (unsigned)((ns.guest_ip >> 16) & 255), (unsigned)((ns.guest_ip >> 8) & 255),
+                              (unsigned)(ns.guest_ip & 255));
+            } else {
+                k += snprintf(text + k, sizeof(text) - (size_t)k, "not seen yet");
+            }
+            k += snprintf(text + k, sizeof(text) - (size_t)k, "; frames %u in, %u out", (unsigned)ns.frames_in,
+                          (unsigned)ns.frames_out);
+            for (int i = 0; i < s_net_cfg.nfwd && k < (int)sizeof(text) - 40; i++) {
+                k += snprintf(text + k, sizeof(text) - (size_t)k, "%s127.0.0.1:%u &rarr; %u", i ? ", " : "; ",
+                              (unsigned)s_net_cfg.fwd[i].host_port, (unsigned)s_net_cfg.fwd[i].guest_port);
+            }
+        } else {
+            snprintf(text + k, sizeof(text) - (size_t)k, "; no network (usernet couldn't start: the log says why)");
+        }
+        emu_json_row(j, "Network", text);
+    }
 }
 
 static void status(emu_json_t *j, int section)

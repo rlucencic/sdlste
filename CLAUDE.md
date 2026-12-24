@@ -103,3 +103,12 @@ masks (2026-12-24, the core's): the status page's Interrupts row as
 esp32ste's `main/main.c` has it, what passes the 68000's mask and the
 SCU's ("Mask 3, the SCU's $14 and $60 (VBL, SCC, MFP on)"); checked
 headless, the STE's row as before.
+
+The Mega STE's VME LAN card (2026-12-24, esp32ste's `vme.c`; am7990 and
+usernet among the cores): `vme_lan` set, the card on esp32emu's usernet
+as sdltt's TT (`net_start()`, `net_poll()`: 192.0.2.0/24, follow_guest,
+`SDLSTE_FORWARDS=<port>:<the Mega STE's port>[,...]`), started with a
+Mega STE, polled while it is one; the status page's Network row as
+sdltt's. Checked headless: FreeMiNT 1.18.0's RIEBLSTE.XIF from a floppy
+in A: finds it ("RIEBL VME (MSTE) (00:00:36:04:54:54)"), the row "Riebl
+VME LAN card 00:00:36:04:54:54 (stopped); NAT 192.0.2.0/24, ...", 101%.

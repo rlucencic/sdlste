@@ -95,8 +95,12 @@ The Mega STE's SCC (2026-12-24, esp32ste's `scc.c`; z8530 among the
 cores): its lines on TCP ports of 127.0.0.1 as sdltt's, sdlste's own code
 in `src/main.c` (not esp32ste's `main/`): Modem 2 (SCC B) 2331, Serial 2
 (SCC A) 2332, one client each, listening from the start, passed on only
-while the model is the Mega STE. No SLIP (sdltt's `SDLTT_SLIP`) and no
-Modem 1 yet (the MFP's USART is the TT builds' alone). Checked headless:
+while the model is the Mega STE. No SLIP (sdltt's `SDLTT_SLIP`). Modem 1
+(2026-12-24, the core's MFP USART, every model's now): 2330, as sdltt's,
+`st_mfp_tx()`/`st_mfp_receive()`, its DCD and CTS on while a client is
+connected (`st_modem1_carrier()` each frame); checked headless, an AUTO
+program echoing BIOS device 1 on an STE with TOS 1.62 sent back what a
+client wrote on 2330. The SCC, checked headless:
 an AUTO program in the data folder echoing BIOS device 7, then 8, gave
 back what `nc`-style clients sent on 2331 and on 2332. The Mega STE's SCU
 masks (2026-12-24, the core's): the status page's Interrupts row as
@@ -110,5 +114,6 @@ as sdltt's TT (`net_start()`, `net_poll()`: 192.0.2.0/24, follow_guest,
 `SDLSTE_FORWARDS=<port>:<the Mega STE's port>[,...]`), started with a
 Mega STE, polled while it is one; the status page's Network row as
 sdltt's. Checked headless: FreeMiNT 1.18.0's RIEBLSTE.XIF from a floppy
-in A: finds it ("RIEBL VME (MSTE) (00:00:36:04:54:54)"), the row "Riebl
+in A: finds it (and FreeMiNT 1.19's 68000 snapshot pings usernet's
+gateway through it in esp32ste's host build: its CLAUDE.md) ("RIEBL VME (MSTE) (00:00:36:04:54:54)"), the row "Riebl
 VME LAN card 00:00:36:04:54:54 (stopped); NAT 192.0.2.0/24, ...", 101%.

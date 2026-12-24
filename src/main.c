@@ -215,24 +215,26 @@ static void every_second(void)
  */
 #define ST_MHZ(speed)   (8.021247f * (speed) / ST_CPU_SPEED_8MHZ)     /* (a PAL STE's 32.084988 MHz / 4) */
 
-/* ---- The Mega STE's SCC lines as TCP ports on 127.0.0.1 (sdlste's own,
- * as sdltt's: not in esp32ste's main/) ----
+/* ---- The serial lines as TCP ports on 127.0.0.1 (sdlste's own, as
+ * sdltt's: not in esp32ste's main/) ----
  *
- * Modem 2 (SCC B) on 2331, Serial 2 (SCC A) on 2332, sdltt's numbers: one
- * client each (nc, telnet, a terminal program); what the Mega STE sends
- * goes to it, what the client sends is queued for its receiver. Listening
- * from the start, passed on only while the model has the SCC (else what
- * comes in is dropped). Polled on the emulation task before each frame
- * (the core's tx callback comes on that task too). Modem 1, the MFP's
- * USART, is the TT builds' alone so far.
+ * Modem 1 (the MFP's USART, every model's) on 2330, the Mega STE's Modem 2
+ * (SCC B) on 2331 and Serial 2 (SCC A) on 2332, sdltt's numbers: one
+ * client each (nc, telnet, a terminal program); what the ST sends goes to
+ * it, what the client sends is queued for its receiver. Listening from the
+ * start, passed on only while the model has the line (else what comes in
+ * is dropped). Modem 1's DCD and CTS are on while a client is connected.
+ * Polled on the emulation task before each frame (the core's tx callbacks
+ * come on that task too).
  */
-enum { SERIAL_LINES = 2 };
-static const struct { int channel, port; const char *name; } s_lines[SERIAL_LINES] = {
-    { 1, 2331, "Modem 2 (SCC B)" }, { 0, 2332, "Serial 2 (SCC A)" },
+enum { SERIAL_LINES = 3, LINE_MFP = 0, LINE_SCC };
+static const struct { int kind, channel, port; const char *name; } s_lines[SERIAL_LINES] = {
+    { LINE_MFP, 0, 2330, "Modem 1 (MFP)" },
+    { LINE_SCC, 1, 2331, "Modem 2 (SCC B)" }, { LINE_SCC, 0, 2332, "Serial 2 (SCC A)" },
 };
-static emu_socket_t s_listen[SERIAL_LINES] = { EMU_NO_SOCKET, EMU_NO_SOCKET };
-static emu_socket_t s_client[SERIAL_LINES] = { EMU_NO_SOCKET, EMU_NO_SOCKET };
-static uint8_t s_pending[SERIAL_LINES][256];    /* received, not yet taken by the SCC */
+static emu_socket_t s_listen[SERIAL_LINES] = { EMU_NO_SOCKET, EMU_NO_SOCKET, EMU_NO_SOCKET };
+static emu_socket_t s_client[SERIAL_LINES] = { EMU_NO_SOCKET, EMU_NO_SOCKET, EMU_NO_SOCKET };
+static uint8_t s_pending[SERIAL_LINES][256];    /* received, not yet taken by the line */
 static int s_pending_n[SERIAL_LINES];
 
 static void serial_open(void)
@@ -250,17 +252,28 @@ static void serial_open(void)
         }
         emu_net_nonblocking(fd);
         s_listen[i] = fd;
-        EMU_LOGI(TAG, "%s on 127.0.0.1:%d (the Mega STE's)", s_lines[i].name, s_lines[i].port);
+        EMU_LOGI(TAG, "%s on 127.0.0.1:%d%s", s_lines[i].name, s_lines[i].port,
+                 s_lines[i].kind == LINE_SCC ? " (the Mega STE's)" : "");
+    }
+}
+
+static void line_out(int kind, int channel, uint8_t byte)
+{
+    for (int i = 0; i < SERIAL_LINES; i++) {
+        if (s_lines[i].kind == kind && s_lines[i].channel == channel && s_client[i] != EMU_NO_SOCKET) {
+            (void)emu_net_send(s_client[i], &byte, 1);  /* (a full socket drops it: a line has no flow control here) */
+        }
     }
 }
 
 static void serial_out(int channel, uint8_t byte)
 {
-    for (int i = 0; i < SERIAL_LINES; i++) {
-        if (s_lines[i].channel == channel && s_client[i] != EMU_NO_SOCKET) {
-            (void)emu_net_send(s_client[i], &byte, 1);  /* (a full socket drops it: a line has no flow control here) */
-        }
-    }
+    line_out(LINE_SCC, channel, byte);
+}
+
+static void mfp_out(int line, uint8_t byte)
+{
+    line_out(LINE_MFP, line, byte);
 }
 
 static void serial_poll(void)
@@ -293,12 +306,15 @@ static void serial_poll(void)
             }
         }
         int k = 0;
-        while (k < s_pending_n[i] && (!scc || st_scc_receive(s_lines[i].channel, s_pending[i][k]))) {
+        while (k < s_pending_n[i] &&
+               (s_lines[i].kind == LINE_MFP ? st_mfp_receive(s_lines[i].channel, s_pending[i][k])
+                                            : !scc || st_scc_receive(s_lines[i].channel, s_pending[i][k]))) {
             k++;
         }
         memmove(s_pending[i], s_pending[i] + k, s_pending_n[i] - k);
         s_pending_n[i] -= k;
     }
+    st_modem1_carrier(s_client[0] != EMU_NO_SOCKET);   /* (each frame: a reset puts the MFP's lines back) */
 }
 
 /* ---- The Mega STE's VME LAN card (Riebl's, esp32ste's vme.c; sdlste's
@@ -431,6 +447,7 @@ static bool start(void)
     if (ok) {
         s_tos_version = tos.version;
         st_scc_tx(serial_out);
+        st_mfp_tx(mfp_out);
     }
     tos_rom_unmap(&tos);    /* st_init copied it */
     s_cfg.tos = NULL;

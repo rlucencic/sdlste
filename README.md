@@ -62,6 +62,8 @@ It belongs to the SDL desktop family of the ESP32 emulators:
   - **Mega ST**: TOS 1.02 or 1.04, 1, 2 or 4 MB; the ST with the blitter and
     a battery clock, which TOS reads at boot and sets with the time
   - **STE**: TOS 1.62 or 2.06, 512 KB, 1 MB or 4 MB
+  - Every model's serial port, Modem 1, on TCP port 2330 of this computer (127.0.0.1), its
+    carrier on while something is connected there
   - **Mega STE**: TOS 2.05 or 2.06, 1, 2 or 4 MB; its 68000 at **16 MHz**; the
     battery clock too, and its second serial chip: Modem 2 on TCP port 2331
     and Serial 2 on 2332 of this computer (127.0.0.1), for `nc`, `telnet` or
@@ -70,7 +72,8 @@ It belongs to the SDL desktop family of the ESP32 emulators:
     192.0.2.3), as FreeMiNT's RIEBLSTE.XIF driver expects it
 - 68000 ([Musashi](https://github.com/kstenerud/Musashi) core) at **8 MHz**; the Mega STE's 16 MHz
   runs the CPU faster while the rest of the machine keeps the STE's timing: what its 16 KB cache
-  holds runs at 16 MHz, writes and misses wait for the 8 MHz bus, as on a real one
+  holds runs at 16 MHz, writes and misses wait for the 8 MHz bus, as on a real one (GEMBench
+  within 3% of a real Mega STE's at 8 and 16 MHz, with and without the cache)
 - Real time at 8 MHz on the Pi with most of a core to spare
 - Low, medium and high resolution on one screen, like a multisync monitor;
   Set Preferences offers all three, and the last one is remembered
@@ -213,8 +216,7 @@ flowchart LR
 - A `.STX` (Pasti) image takes written sectors (kept in a hidden file beside it) but can't be
   formatted.
 - No FPU or MIDI; of the Mega STE's own hardware only its control registers, its clock and its
-  serial chip, VME bus and network card, and its 16 MHz bus and cache. The ST's own serial port (Modem 1) isn't
-  there yet.
+  serial chip, VME bus and network card, and its 16 MHz bus and cache.
 - TOS 1.00 can't start Atari's AHDI 6.061 from a hard disk image: the driver puts memory it adds
   for TOS 1.00 over its own boot loader and crashes. Use TOS 1.02 or later with that driver.
 

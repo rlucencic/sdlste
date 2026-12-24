@@ -209,6 +209,8 @@ flowchart LR
   formatted.
 - No FPU or MIDI; of the Mega STE's own hardware only its control registers and its clock (no
   second serial port, VME bus or cache timing).
+- TOS 1.00 can't start Atari's AHDI 6.061 from a hard disk image: the driver puts memory it adds
+  for TOS 1.00 over its own boot loader and crashes. Use TOS 1.02 or later with that driver.
 
 ## Credits
 

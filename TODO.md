@@ -40,3 +40,9 @@ The set also has EmuTOS builds for the Falcon.
 In esp32ste's core (`../esp32ste/components/atari_st`, shared) as new
 `st_model_t` values, so the boards could take them up later, or in
 sdlste only if they don't fit the core's frame loop.
+
+## Roadmap (2026-12-30)
+
+- [ ] Add MIDI over TCP (as in `sdltt`).
+- [ ] Add FPU option for Mega STE.
+- [ ] Add optional setup toggle (off by default) for the GEMDOS host-folder drive.

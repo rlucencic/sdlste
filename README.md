@@ -80,8 +80,9 @@ It belongs to the SDL desktop family of the ESP32 emulators:
 - Blitter, YM2149 and STE DMA sound, MFP 68901, IKBD with the clock set from the Pi's time
 
 **Disks**
-- **Hard disk C:** the data folder, at file level: copy programs into it
-  from the Pi or over the network, no disk image or driver needed
+- **ACSI hard disk images** (`.IMG`, `.HD`): insert into **ACSI 0** or **ACSI 1**
+  on the **Disks** page; with a driver on the image (AHDI, HDDRIVER, ICD, PPDriver)
+  TOS boots from it as C: onward. The GEMDOS host-folder drive is disabled by default
 - **Floppy drives A: and B:** `.ST` and `.MSA` images (read and written: an
   MSA is packed again a moment after the ST stops writing) and `.STX` (Pasti)
   images of copy-protected originals, with a WD1772 controller that TOS can
@@ -157,8 +158,7 @@ Any of them is enough. Not part of this repository.
 | Start straight into the machine | `build/sdlste -S`, with the setup screen's rows as `--choice`: `build/sdlste -S --choice "System=TOS 2.06" --choice "Memory=4 MB"` |
 | Show the window on another computer | Log in with `ssh -C -Y <the Pi>` and start it there: fine for still pictures; games want the Pi's own monitor |
 | Make a blank floppy | Setup screen → **Disks** → **New empty disk** |
-| Use a hard disk image | Insert it into **ACSI 0** on the **Disks** page and reset: with a driver on it (AHDI, HDDRIVER, ICD, PPDriver) TOS boots from it, its partitions are C: onward and `~/sdlemu` the next letter |
-| Use programs from the Pi | Copy them anywhere into `~/sdlemu`: it's drive C: |
+| Use a hard disk image | Insert it into **ACSI 0** on the **Disks** page and reset: with a driver on it (AHDI, HDDRIVER, ICD, PPDriver) TOS boots from it and mounts its partitions as C: onward |
 | Use a joystick | A gamepad is the joystick in port 1, a second one port 0's (the d-pad or the left stick, any button fire; Start Return, Back Space) |
 
 Images live in `~/sdlemu/st/`, settings in `~/.config/sdlemu/settings.ini`; the

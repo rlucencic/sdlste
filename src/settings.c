@@ -109,6 +109,7 @@ void settings_load(void)
     settings.resolution = -1;
     settings.floppy = SETTINGS_FLOPPY_AUTO;
     settings.video = SETTINGS_VIDEO_50HZ;  /* (the user's call, 2026-12-01: European titles) */
+    settings.folder_drive = 0;
 
     nvs_handle_t h;
     if (nvs_open(NAMESPACE, NVS_READONLY, &h) != ESP_OK) {
@@ -140,6 +141,9 @@ void settings_load(void)
     if (nvs_get_u8(h, "video", &u8) == ESP_OK && u8 <= SETTINGS_VIDEO_60HZ) {
         settings.video = u8;
     }
+    if (nvs_get_u8(h, "folder", &u8) == ESP_OK && u8 <= 1) {
+        settings.folder_drive = u8;
+    }
     nvs_close(h);
 }
 
@@ -156,6 +160,7 @@ void settings_save(void)
     nvs_set_i8(h, "rez", settings.resolution);
     nvs_set_u8(h, "floppy", settings.floppy);
     nvs_set_u8(h, "video", settings.video);
+    nvs_set_u8(h, "folder", settings.folder_drive);
     nvs_commit(h);
     nvs_close(h);
 }

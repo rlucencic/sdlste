@@ -43,6 +43,6 @@ sdlste only if they don't fit the core's frame loop.
 
 ## Roadmap (2026-12-30)
 
-- [ ] Add MIDI over TCP (as in `sdltt`).
+- [x] Add MIDI over TCP (as in `sdltt`). (Done 2026-12-30: enabled MIDI ACIA tx/rx on desktop `esp32ste` builds and wired TCP port 2334 in `sdlste/src/main.c`.)
 - [ ] Add FPU option for Mega STE.
-- [ ] Add optional setup toggle (off by default) for the GEMDOS host-folder drive.
+- [x] Add optional setup toggle (off by default) for the GEMDOS host-folder drive. (Done 2026-12-30: `Folder C:` choice row Off/On in `sdlste`, persisted as `folder` in NVS, default Off.)

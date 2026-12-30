@@ -31,6 +31,7 @@ typedef struct {
     int8_t resolution;      /* last desktop resolution: 0 low, 1 medium, 2 high, -1 none */
     uint8_t floppy;         /* floppy timing: SETTINGS_FLOPPY_FAST, _AUTO, _REAL */
     uint8_t video;          /* TOS's start: SETTINGS_VIDEO_50HZ (a European STE's), _60HZ (US) */
+    uint8_t folder_drive;   /* 0 off (default), 1 mount data folder as GEMDOS C: */
 } settings_t;
 
 enum { SETTINGS_FLOPPY_FAST, SETTINGS_FLOPPY_AUTO, SETTINGS_FLOPPY_REAL };

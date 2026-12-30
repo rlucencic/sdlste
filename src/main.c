@@ -220,13 +220,14 @@ static void every_second(void)
  * Polled on the emulation task before each frame (the core's tx callbacks
  * come on that task too).
  */
-enum { SERIAL_LINES = 3, LINE_MFP = 0, LINE_SCC };
+enum { SERIAL_LINES = 4, LINE_MFP = 0, LINE_SCC, LINE_MIDI };
 static const struct { int kind, channel, port; const char *name; } s_lines[SERIAL_LINES] = {
     { LINE_MFP, 0, 2330, "Modem 1 (MFP)" },
     { LINE_SCC, 1, 2331, "Modem 2 (SCC B)" }, { LINE_SCC, 0, 2332, "Serial 2 (SCC A)" },
+    { LINE_MIDI, 0, 2334, "MIDI" },
 };
-static emu_socket_t s_listen[SERIAL_LINES] = { EMU_NO_SOCKET, EMU_NO_SOCKET, EMU_NO_SOCKET };
-static emu_socket_t s_client[SERIAL_LINES] = { EMU_NO_SOCKET, EMU_NO_SOCKET, EMU_NO_SOCKET };
+static emu_socket_t s_listen[SERIAL_LINES] = { EMU_NO_SOCKET, EMU_NO_SOCKET, EMU_NO_SOCKET, EMU_NO_SOCKET };
+static emu_socket_t s_client[SERIAL_LINES] = { EMU_NO_SOCKET, EMU_NO_SOCKET, EMU_NO_SOCKET, EMU_NO_SOCKET };
 static uint8_t s_pending[SERIAL_LINES][256];    /* received, not yet taken by the line */
 static int s_pending_n[SERIAL_LINES];
 
@@ -269,6 +270,20 @@ static void mfp_out(int line, uint8_t byte)
     line_out(LINE_MFP, line, byte);
 }
 
+static void midi_out(uint8_t byte)
+{
+    line_out(LINE_MIDI, 0, byte);
+}
+
+static bool line_receive(int i, uint8_t byte, bool scc)
+{
+    switch (s_lines[i].kind) {
+    case LINE_MFP:  return st_mfp_receive(s_lines[i].channel, byte);
+    case LINE_MIDI: return st_tt_midi_receive(byte);
+    default:        return !scc || st_scc_receive(s_lines[i].channel, byte);
+    }
+}
+
 static void serial_poll(void)
 {
     serial_open();
@@ -299,9 +314,7 @@ static void serial_poll(void)
             }
         }
         int k = 0;
-        while (k < s_pending_n[i] &&
-               (s_lines[i].kind == LINE_MFP ? st_mfp_receive(s_lines[i].channel, s_pending[i][k])
-                                            : !scc || st_scc_receive(s_lines[i].channel, s_pending[i][k]))) {
+        while (k < s_pending_n[i] && line_receive(i, s_pending[i][k], scc)) {
             k++;
         }
         memmove(s_pending[i], s_pending[i] + k, s_pending_n[i] - k);
@@ -428,6 +441,7 @@ static bool start(void)
     s_cfg.start_resolution = settings.resolution;
     s_cfg.resolution_changed = resolution_changed;
     s_cfg.start_hz = settings.video == SETTINGS_VIDEO_60HZ ? ST_START_60HZ : ST_START_50HZ;
+    s_cfg.hd_path = settings.folder_drive && disks_ready() ? emu_data_dir() : NULL;
     s_cfg.model = models[settings.model < SETTINGS_MODELS ? settings.model : SETTINGS_MODEL_STE];
     s_cfg.max_cpu_speed = SETTINGS_16MHZ ? 0 : ST_CPU_SPEED_8MHZ;
     s_cfg.vme_lan = true;                   /* (the Mega STE's: sdlste has the memory and the network) */
@@ -441,6 +455,7 @@ static bool start(void)
         s_tos_version = tos.version;
         st_scc_tx(serial_out);
         st_mfp_tx(mfp_out);
+        st_tt_midi_tx(midi_out);
     }
     tos_rom_unmap(&tos);    /* st_init copied it */
     s_cfg.tos = NULL;
@@ -721,12 +736,26 @@ static void video_set(int i)
     }
 }
 
+static const char *const folder_names[] = { "Off", "On", "" };
+
+static int folder_get(void)
+{
+    return settings.folder_drive ? 1 : 0;
+}
+
+static void folder_set(int i)
+{
+    settings.folder_drive = i ? 1 : 0;
+    settings_save();
+}
+
 static const emu_choice_t choices[] = {
     [CHOICE_MODEL] = { "Model", model_names, model_get, model_set, false },
     [CHOICE_TOS] = { "System", ste_tos_names, tos_get, tos_set, false },
     [CHOICE_RAM] = { "Memory", ste_ram_names, ram_get, ram_set, false },
     { "Floppy", floppy_names, floppy_get, floppy_set, true },   /* live */
     { "Video", video_names, video_get, video_set, false },
+    { "Folder C:", folder_names, folder_get, folder_set, false },
 };
 
 /* The System and Memory rows follow the model */

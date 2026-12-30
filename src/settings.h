@@ -32,6 +32,7 @@ typedef struct {
     uint8_t floppy;         /* floppy timing: SETTINGS_FLOPPY_FAST, _AUTO, _REAL */
     uint8_t video;          /* TOS's start: SETTINGS_VIDEO_50HZ (a European STE's), _60HZ (US) */
     uint8_t folder_drive;   /* 0 off (default), 1 mount data folder as GEMDOS C: */
+    uint8_t fpu;            /* Mega STE SFP-004 FPU: 0 None, 1 68881, 2 68882 */
 } settings_t;
 
 enum { SETTINGS_FLOPPY_FAST, SETTINGS_FLOPPY_AUTO, SETTINGS_FLOPPY_REAL };

@@ -443,6 +443,8 @@ static bool start(void)
     s_cfg.start_hz = settings.video == SETTINGS_VIDEO_60HZ ? ST_START_60HZ : ST_START_50HZ;
     s_cfg.hd_path = settings.folder_drive && disks_ready() ? emu_data_dir() : NULL;
     s_cfg.model = models[settings.model < SETTINGS_MODELS ? settings.model : SETTINGS_MODEL_STE];
+    static const st_fpu_t fpus[] = { ST_FPU_NONE, ST_FPU_68881, ST_FPU_68882 };
+    s_cfg.fpu = s_cfg.model == ST_MODEL_MEGA_STE && settings.fpu <= 2 ? fpus[settings.fpu] : ST_FPU_NONE;
     s_cfg.max_cpu_speed = SETTINGS_16MHZ ? 0 : ST_CPU_SPEED_8MHZ;
     s_cfg.vme_lan = true;                   /* (the Mega STE's: sdlste has the memory and the network) */
     if (s_cfg.model == ST_MODEL_MEGA_STE) {
@@ -749,6 +751,21 @@ static void folder_set(int i)
     settings_save();
 }
 
+static const char *const fpu_names[] = { "None", "68881", "68882", "" };
+
+static int fpu_get(void)
+{
+    return settings.fpu <= 2 ? settings.fpu : 0;
+}
+
+static void fpu_set(int i)
+{
+    if (i >= 0 && i <= 2 && i != settings.fpu) {
+        settings.fpu = (uint8_t)i;
+        settings_save();
+    }
+}
+
 static const emu_choice_t choices[] = {
     [CHOICE_MODEL] = { "Model", model_names, model_get, model_set, false },
     [CHOICE_TOS] = { "System", ste_tos_names, tos_get, tos_set, false },
@@ -756,6 +773,7 @@ static const emu_choice_t choices[] = {
     { "Floppy", floppy_names, floppy_get, floppy_set, true },   /* live */
     { "Video", video_names, video_get, video_set, false },
     { "Folder C:", folder_names, folder_get, folder_set, false },
+    { "FPU", fpu_names, fpu_get, fpu_set, false },
 };
 
 /* The System and Memory rows follow the model */
